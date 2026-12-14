@@ -1,0 +1,122 @@
+# XSave 1.1.1 · 安卓 X 视频下载
+
+[下载 Android 1.1.1](https://github.com/mwmnvnmwm/XSave/releases/tag/android-v1.1.1) · [直接下载主流手机 APK](https://github.com/mwmnvnmwm/XSave/releases/download/android-v1.1.1/XSave-1.1.1-arm64-v8a.apk)
+
+Android 10+ 的个人视频下载应用。收到推文分享后自动下载该推文的全部视频，选择可用最高画质，保存到相册的 `Movies/XSave`。
+
+## 1.1.1 解析兼容修复
+
+- 首页新增默认关闭的“备用解析（FxTwitter）”。用户开启后，两个 X 解析接口失败时，会请求 `api.fxtwitter.com/status/{推文编号}`。第三方服务可见推文编号和请求 IP；不发送 X 账号、Cookie 或本地历史记录。视频和封面仍从 X 的 CDN 下载。关闭后不再发起新的备用请求，已经发出的请求不能撤回。
+- 同时读取备用服务返回的 MP4 与 HLS 格式，仍按分辨率、帧率、码率选择可用最高质量。第三方可能暂时不可用或缺少格式，不能保证所有推文均可下载。
+- 修复多视频列表重新读取时丢失条目，以及旧格式选择残留的问题；下载前将完整解析结果转换为视频数组，由引擎清理旧选择后重新选画质。
+- 修复将网页、包路径等普通错误误判为“需要登录”的提示；失败详情保留每次解析尝试。
+- 版本号 1.1.1 / versionCode 3，沿用原包名与签名。覆盖安装保留现存历史和封面；不要先卸载。
+- 已在电脑上通过新解析器完整下载一条已获授权的公开测试推文，格式为 480 × 854、H.264 + AAC、约 30 秒。此前的 1080 × 1350 样例保持可用。Android 测试范围及限制见交付目录的 VALIDATION.md。
+
+## 1.1 新增功能
+
+- 解析完成后异步加载视频封面和标题；封面下载失败不影响视频下载，视频完成时可从本地视频截帧补齐。
+- 封面独立缓存在本机，重启或清理临时下载文件后仍能显示。旧记录会尝试从已保存的视频生成封面。
+- 首页右上角“下载历史”：按时间倒序、标题/作者/推文编号搜索、完成状态筛选、每页 20 条逐步加载。
+- 历史记录不再自动裁剪到 100 条；保留开始/结束时间、原推文入口和视频打开入口。
+- 版本号 1.1.0 / versionCode 2，沿用 1.0 的包名和签名，直接覆盖安装即可迁移现存旧记录。
+- 旧版本已经自动淘汰的记录不能凭空恢复；没有本地视频且没有封面缓存的旧记录显示占位图。
+
+## 安装与使用
+
+1. 将 `XSave-1.1.1-arm64-v8a.apk` 传到安卓手机并覆盖安装。系统提示时，为打开 APK 的文件管理器允许“安装未知应用”。
+2. 在 X 的推文下点“分享” → “分享到其他应用” → “XSave · 视频下载”。
+3. 默认立即进入下载队列。可以离开应用；通知栏和应用首页均显示进度。
+4. 下载完成后从相册的 XSave 文件夹查看，或点记录里的“查看视频”。
+5. 也可手动粘贴完整推文链接。关闭“分享后自动下载”后，分享只填入链接，需手动点下载。
+
+主安装包适用于主流 64 位 ARM 手机。旧 32 位 ARM 手机使用 armeabi-v7a 版本；x86_64 版本用于兼容的模拟器。
+
+## 画质与音轨
+
+不设分辨率上限，不重新编码。使用 yt-dlp 的 `bestvideo*+bestaudio/best`，强制按 `res,fps,br` 排序：
+- 优先更高分辨率，再比较帧率和源码率。
+- 同时考虑自带音轨的 MP4 与分开的音视频流，避免仅因优先分流合并而降码率。
+- 需要时用 FFmpeg 合并音视频；没有音轨的动画仍可保存。
+- 同一推文有多个视频时全部处理。分段缺失时报告错误，不当作完整视频保存。
+
+“最高”指当前接口返回、当前网络和访问权限允许获得的最高质量，不是放大分辨率。
+
+## 任务与存储
+
+- 下载队列串行执行；重复分享正在下载的同一推文不会重复入队。
+- 失败或系统中断可重试，已保存的同一任务视频不会再次写入相册。
+- 完整文件先写入待发布 MediaStore 项，再提交，避免相册出现半个视频。
+- 部分成功会保留成功文件，并提示失败详情。强制停止后不自动启动，需要重新打开并重试。
+- 临时片段保存在应用私有存储，用于失败重试；成功后清理。卸载应用会清除这些临时文件，已发布到相册的视频保留。
+- Android 13+ 建议允许通知，拒绝通知仍可在应用内看进度。
+- 某些系统会强行限制后台运行；发生中断时保持应用在前台重试，或在系统设置中允许其后台运行。
+
+## 支持范围
+
+支持 x.com / twitter.com 的公开推文链接，包括文字中包含的链接及 /video/1 后缀。链接里的跟踪参数会移除。
+当前不导入账号 Cookie，不支持私密推文、付费内容和直播。默认匿名访问 X，可按需启用第三方备用解析；是否可下载以接口实际可访问的内容为准，不要求购买 X VIP。
+视频 CDN 直链不是自动选画质的入口，请分享原推文。应用本身不提供网络代理；手机必须能访问 X 与 video.twimg.com。
+X 接口变化时可点“更新解析引擎”，通过 GitHub 更新后重试。内置引擎版本为 2026.12.06。
+
+## 隐私
+
+无广告、统计 SDK 或自建后端。默认手机直连 X 与视频 CDN；引擎更新连接 GitHub。仅在用户开启备用解析且 X 解析失败后连接 FxTwitter，发送推文编号，对方可见请求 IP。
+下载记录保存在本机。无需账号密码或整个相册的读取权限，只写入应用新下载的媒体。
+
+## 构建
+
+JDK 17、Android SDK 35、Build Tools 35.0.0、Gradle 8.11.1、AGP 8.9.1。
+
+```powershell
+.\gradlew.bat :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+```
+
+首次导入 Android Studio 时配置 SDK 位置（local.properties 不随源码包分发）。
+本目录可作为独立 Gradle 项目导入 Android Studio；请自行配置本地 Android SDK。
+
+Release 签名读取本地 signing.properties：
+```properties
+storeFile=.signing/xsave.jks
+storePassword=你的密钥库密码
+keyAlias=xsave
+keyPassword=你的密钥密码
+```
+签名私钥与密码不包含在源码 ZIP 中。官方发布私钥仅保留在维护者本地。后续官方 APK 沿用同一签名；自行构建并签名的版本不能覆盖不同签名的官方安装。
+没有本地签名配置时，release 产物为未签名 APK。
+
+## 验证
+
+Java 单元测试覆盖分享文字、旧域名、视频后缀、跟踪参数、仿冒域名、无效链接和画质策略。
+tests/verify_quality.py 使用真实 yt-dlp 格式选择器测试组合 MP4、分离音轨、4K、帧率和无声视频场景。
+tests/verify_media.py 检查实际样例 MP4 的容器结构、分辨率与音视频轨道。
+具体执行结果见交付目录的 VALIDATION.md；未执行的设备测试不算通过。
+
+## 开源
+
+应用代码以 GPL-3.0 发布。依赖、源码位置与许可证见 THIRD_PARTY.md 和 LICENSE。
+请仅下载你有权保存的内容。
+
+
+## 功能回归测试
+
+feature-check 是独立包名 app.xsave.featurecheck 的测试程序，与正式应用共享代码和资源，仅用于现有 API 28 模拟器验证界面、SQLite 与封面截帧；正式 APK 仍要求 API 29 / Android 10。
+已验证 9 项 instrumentation 测试：旧记录迁移重启、135 条记录与分页、筛选和字面搜索、任务中断恢复、播放列表元数据与封面 URL 校验、视频截帧缓存、历史页面搜索导航、备用开关和 Android Python 插件加载、下载元数据数组转换。
+另有显式联网测试 NetworkTest：通过开发者提供的代理，运行实际 Android 引擎、FxTwitter 解析插件、元数据转换和下载策略，检查失败推文下载后的 480 × 854 分辨率、音轨、完成记录和本地封面。该测试已通过。
+它不验证 Android 10+ 的完整下载服务及 MediaStore 发布链路。
+
+测试样例不包含在源码 ZIP 中。运行测试前，将你有权使用的测试视频复制到：
+feature-check/src/androidTest/assets/sample.mp4
+
+构建测试包：
+~~~
+gradlew :feature-check:assembleDebug :feature-check:assembleDebugAndroidTest
+~~~
+将两个 APK 安装到测试模拟器后运行：
+~~~
+adb shell am instrument -w -e class app.xsave.FeatureTest app.xsave.featurecheck.test/android.test.InstrumentationTestRunner
+~~~
+联网测试显式使用你传入的公开推文编号；会将该编号发送给第三方 FxTwitter。可选传入预期尺寸 `-e width 宽 -e height 高`。通过 `-e proxy http://你的测试代理地址:端口` 传入代理：
+~~~
+adb shell am instrument -w -e class app.xsave.NetworkTest -e tweetId 推文编号 -e proxy http://你的测试代理地址:端口 app.xsave.featurecheck.test/android.test.InstrumentationTestRunner
+~~~

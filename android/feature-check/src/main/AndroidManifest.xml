@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <application android:label="XSave 功能测试" android:theme="@style/AppTheme" android:allowBackup="false">
+        <uses-library android:name="android.test.runner" android:required="false"/>
+        <uses-library android:name="android.test.base" android:required="false"/>
+        <activity android:name="app.xsave.MainActivity" android:exported="false"/>
+    </application>
+</manifest>

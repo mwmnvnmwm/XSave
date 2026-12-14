@@ -1,0 +1,188 @@
+package app.xsave;
+
+import android.app.Activity;
+import android.content.*;
+import android.graphics.*;
+import android.test.InstrumentationTestCase;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.*;
+import org.json.*;
+import java.io.*;
+import java.util.*;
+
+public final class FeatureTest extends InstrumentationTestCase {
+    private Context context;
+    @Override protected void setUp() throws Exception {
+        super.setUp();
+        context=getInstrumentation().getTargetContext();
+        assertEquals("app.xsave.featurecheck",context.getPackageName());
+        Jobs.closeForTests();context.deleteDatabase("xsave-history.db");
+        context.getSharedPreferences("jobs",0).edit().clear().commit();
+    }
+    private Jobs.Job job(String id,String title,String state,long created){
+        Jobs.Job j=new Jobs.Job();j.id=id;j.url="https://x.com/i/status/"+created;
+        j.title=title;j.state=state;j.created=created;j.message=state.equals("done")?"已保存 1 个视频 · 1080 × 1350":"测试任务";return j;
+    }
+    public void testLegacyMigrationAndRestart() throws Exception {
+        JSONObject old=new JSONObject().put("id","legacy-1").put("url","https://x.com/i/status/123")
+            .put("state","done").put("created",1234).put("message","已保存 1 个视频")
+            .put("uris",new JSONArray().put("content://media/external/video/media/99"))
+            .put("names",new JSONArray().put("old.mp4"));
+        context.getSharedPreferences("jobs",0).edit().putString("list",new JSONArray().put(old).toString()).commit();
+        Jobs.Job migrated=Jobs.find(context,"legacy-1");
+        assertNotNull(migrated);assertEquals("old.mp4",migrated.names.get(0));
+        assertEquals("",migrated.title);assertEquals(0,migrated.finished);
+        assertEquals("content://media/external/video/media/99",migrated.uris.get(0));
+        Jobs.closeForTests();
+        assertEquals(1,Jobs.historyCount(context,0,""));
+        assertTrue(context.getSharedPreferences("jobs",0).contains("list"));
+    }
+    public void testMoreThan100HistoryRowsAndPaging(){
+        for(int i=1;i<=135;i++)Jobs.save(context,job("row-"+i,"视频 "+i,"done",i));
+        Jobs.closeForTests();
+        assertEquals(135,Jobs.historyCount(context,0,""));
+        assertEquals(20,Jobs.history(context,0,"",20).size());
+        assertEquals(40,Jobs.history(context,0,"",40).size());
+        assertEquals("row-135",Jobs.history(context,0,"",20).get(0).id);
+        assertNotNull(Jobs.find(context,"row-1"));
+    }
+    public void testFilteringLiteralSearchAndActiveTasks(){
+        Jobs.save(context,job("done","机器人 100%_课程","done",3));
+        Jobs.save(context,job("failed","机器人基础","failed",2));
+        Jobs.save(context,job("active","机器人基础","running",4));
+        Jobs.Job update=job("engine","更新","done",5);update.url="__update__";Jobs.save(context,update);
+        assertEquals(2,Jobs.historyCount(context,0,"机器人"));
+        assertEquals(1,Jobs.historyCount(context,1,"机器人"));
+        assertEquals(1,Jobs.historyCount(context,2,""));
+        assertEquals(1,Jobs.historyCount(context,0,"%_"));
+        assertEquals(0,Jobs.historyCount(context,0,"' OR 1=1 --"));
+        assertTrue(Jobs.hasActive(context,"https://x.com/i/status/4"));
+        assertNull(Jobs.newJob(context,"https://x.com/i/status/4"));
+    }
+    public void testInterruptedRecoveryPreservesMetadata(){
+        Jobs.Job j=job("interrupted","保留封面标题","running",1);
+        j.author="作者";j.thumbnail="https://pbs.twimg.com/test.jpg";j.videoCount=2;Jobs.save(context,j);
+        Jobs.recover(context);Jobs.closeForTests();
+        Jobs.Job saved=Jobs.find(context,j.id);
+        assertEquals("interrupted",saved.state);assertEquals(j.title,saved.title);
+        assertEquals(j.thumbnail,saved.thumbnail);assertEquals(2,saved.videoCount);assertTrue(saved.finished>0);
+    }
+    public void testPlaylistMetadataAndThumbnailValidation() throws Exception {
+        JSONObject first=new JSONObject().put("title","测试标题").put("uploader","测试作者")
+            .put("formats",new JSONArray()).put("thumbnail","https://pbs.twimg.com/preview.jpg");
+        JSONObject second=new JSONObject().put("formats",new JSONArray()).put("title","另一个视频");
+        JSONObject playlist=new JSONObject().put("entries",new JSONArray().put(JSONObject.NULL).put(first).put(second));
+        VideoMetadata result=VideoMetadata.parse(playlist);
+        assertEquals(2,result.count);assertEquals("测试标题",result.title);assertEquals("测试作者",result.author);
+        assertEquals("https://pbs.twimg.com/preview.jpg",result.thumbnail);
+        for(String value:new String[]{"http://pbs.twimg.com/a.jpg","https://pbs.twimg.com.evil/a",
+            "https://user@pbs.twimg.com/a","file:///a.jpg","https://127.0.0.1/a"})
+            assertEquals("",VideoMetadata.safeThumbnail(value));
+    }
+    public void testCoverFromVideoAndPersistentCache() throws Exception {
+        File video=new File(context.getCacheDir(),"sample.mp4");
+        try(InputStream in=getInstrumentation().getContext().getAssets().open("sample.mp4");OutputStream out=new FileOutputStream(video)){
+            byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1)out.write(b,0,n);
+        }
+        String id="cover-"+System.nanoTime();
+        Covers.fromVideo(context,id,video);
+        File cover=Covers.file(context,id);assertTrue("Expected local video screenshot",cover.isFile());
+        Bitmap image=BitmapFactory.decodeFile(cover.getAbsolutePath());
+        assertNotNull(image);assertTrue(image.getWidth()<=480);assertTrue(image.getHeight()<=480);
+        assertTrue(cover.length()>1000);
+        video.delete();assertTrue(cover.isFile());
+    }
+    public void testHistoryScreenSearchAndNavigation() throws Exception {
+        Jobs.save(context,job("ui-done","机器人教程","done",1734000000000L));
+        Jobs.save(context,job("ui-failed","风景片段","failed",1734000010000L));
+        File sample=new File(context.getCacheDir(),"ui-sample.mp4");
+        try(InputStream in=getInstrumentation().getContext().getAssets().open("sample.mp4");OutputStream out=new FileOutputStream(sample)){
+            byte[] bytes=new byte[65536];int n;while((n=in.read(bytes))!=-1)out.write(bytes,0,n);
+        }
+        Covers.fromVideo(context,"ui-done",sample);
+        Activity activity=getInstrumentation().startActivitySync(new Intent(context,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        getInstrumentation().waitForIdleSync();
+        getInstrumentation().runOnMainSync(()->{
+            TextView history=findText(activity.getWindow().getDecorView(),"下载历史  →");assertNotNull(history);history.performClick();
+        });
+        getInstrumentation().waitForIdleSync();
+        getInstrumentation().runOnMainSync(()->{
+            assertNotNull(findText(activity.getWindow().getDecorView(),"机器人教程"));
+            assertNotNull(findText(activity.getWindow().getDecorView(),"风景片段"));
+            EditText search=activity.findViewById(R.id.history_search);assertNotNull(search);search.setText("机器人");
+        });
+        android.os.SystemClock.sleep(1000);
+        getInstrumentation().waitForIdleSync();
+        Bitmap screenshot=getInstrumentation().getUiAutomation().takeScreenshot();
+        assertNotNull(screenshot);
+        try(OutputStream out=new FileOutputStream(new File(context.getFilesDir(),"history-screen.png"))){
+            screenshot.compress(Bitmap.CompressFormat.PNG,100,out);
+        }
+        getInstrumentation().runOnMainSync(()->{
+            assertNotNull(findText(activity.getWindow().getDecorView(),"机器人教程"));
+            assertNull(findText(activity.getWindow().getDecorView(),"风景片段"));
+            activity.onBackPressed();assertNotNull(activity.findViewById(R.id.tweet_input));activity.finish();
+        });
+    }
+    public void testFallbackPrivacySwitchAndPluginLoading() throws Exception {
+        context.getSharedPreferences("privacy",0).edit().clear().commit();
+        assertFalse(FxFallback.enabled(context));
+        Activity activity=getInstrumentation().startActivitySync(new Intent(context,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        getInstrumentation().waitForIdleSync();
+        getInstrumentation().runOnMainSync(()->{
+            Switch toggle=findSwitch(activity.getWindow().getDecorView(),"备用解析（FxTwitter）");
+            assertNotNull(toggle);assertFalse(toggle.isChecked());toggle.setChecked(true);
+            assertTrue(FxFallback.enabled(context));toggle.setChecked(false);
+            assertFalse(FxFallback.enabled(context));activity.finish();
+        });
+        File plugins=FxFallback.install(context);
+        assertTrue(new File(plugins,"xsave/yt_dlp_plugins/extractor/xsave_fx.py").isFile());
+        com.yausername.youtubedl_android.YoutubeDL engine=com.yausername.youtubedl_android.YoutubeDL.getInstance();
+        engine.init(context);
+        com.yausername.youtubedl_android.YoutubeDLRequest request=new com.yausername.youtubedl_android.YoutubeDLRequest(Collections.emptyList());
+        request.addOption("--ignore-config");request.addOption("--plugin-dirs",plugins.getAbsolutePath());
+        File fixture=new File(context.getCacheDir(),"plugin-fixture.json");
+        JSONObject video=new JSONObject().put("id","fixture").put("title","Plugin fixture")
+            .put("url","https://video.twimg.com/fixture.mp4").put("ext","mp4");
+        java.nio.file.Files.write(fixture.toPath(),new JSONArray().put(video).toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        // --list-extractors lists built-ins before plugins are loaded. A simulated
+        // info-file download exercises actual plugin discovery without networking.
+        request.addOption("--load-info-json",fixture.getAbsolutePath());
+        request.addOption("--simulate");request.addOption("--verbose");
+        com.yausername.youtubedl_android.YoutubeDLResponse response=engine.execute(request,"plugin-check",null);
+        String output=response.getOut();
+        java.nio.file.Files.write(new File(context.getFilesDir(),"plugin-check.log").toPath(),
+            (output+"\nSTDERR\n"+response.getErr()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        assertTrue("Android Python must discover the shipped plugin: "+response.getErr(),response.getErr().contains("XSaveFxIE"));
+    }
+    public void testDownloadMetadataRetainsAllPlaylistEntries() throws Exception {
+        JSONObject first=new JSONObject().put("id","1").put("formats",new JSONArray());
+        JSONObject second=new JSONObject().put("id","2").put("formats",new JSONArray());
+        JSONObject playlist=new JSONObject().put("entries",new JSONArray().put(first)
+            .put(new JSONObject().put("entries",new JSONArray().put(second))));
+        JSONArray flat=VideoMetadata.downloadInfo(playlist);
+        assertEquals(2,flat.length());assertEquals("1",flat.getJSONObject(0).getString("id"));
+        assertEquals("2",flat.getJSONObject(1).getString("id"));
+        assertEquals(1,VideoMetadata.downloadInfo(first).length());
+        try {
+            VideoMetadata.downloadInfo(new JSONObject().put("entries",new JSONArray().put(JSONObject.NULL)));
+            fail("Incomplete entries must not silently disappear");
+        } catch(JSONException expected) {}
+    }
+    private Switch findSwitch(View view,String description){
+        if(view instanceof Switch && description.contentEquals(view.getContentDescription()))return (Switch)view;
+        if(view instanceof ViewGroup)for(int i=0;i<((ViewGroup)view).getChildCount();i++){
+            Switch found=findSwitch(((ViewGroup)view).getChildAt(i),description);if(found!=null)return found;
+        }
+        return null;
+    }
+    private TextView findText(View view,String text){
+        if(view instanceof TextView && text.contentEquals(((TextView)view).getText()))return (TextView)view;
+        if(view instanceof ViewGroup)for(int i=0;i<((ViewGroup)view).getChildCount();i++){
+            TextView found=findText(((ViewGroup)view).getChildAt(i),text);if(found!=null)return found;
+        }
+        return null;
+    }
+}
+

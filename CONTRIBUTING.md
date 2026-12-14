@@ -2,6 +2,8 @@
 
 欢迎提交 Issue 或 Pull Request。提交前请阅读 README 的支持范围，并使用独立测试目录。
 
+仓库根目录为 Windows 桌面项目，`android/` 为独立的 Android Gradle 项目。Android 构建、测试和签名说明见 [android/README.md](android/README.md)。官方签名私钥不在仓库中，也不要放入 Issue、PR 或 Release 附件。
+
 ## 开发与测试
 
 使用 Windows x64 / Python 3.12，按 README 创建虚拟环境及安装依赖。核心与界面回归测试均不访问 X：
@@ -23,6 +25,8 @@ python tests/live_download.py --root .test-live --url "https://x.com/USERNAME/st
 Issue 请提供系统版本、应用版本、复现步骤和脱敏错误。不要上传账号密码、Cookie、代理凭据、数据库、私密推文或个人下载历史。
 
 ## 发布
+
+Windows 标签沿用 `v1.0.0` 格式；Android 使用 `android-v1.1.1` 格式并单独上传 APK。维护首页的平台下载表，避免跨平台的“latest”链接指向错误安装包。
 
 1. 更新 `xsave/__init__.py`、`version.txt`、README 中的版本信息。
 2. 运行回归测试，在独立数据目录验证打包程序。

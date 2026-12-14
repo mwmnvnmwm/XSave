@@ -6,3 +6,6 @@
 *.spec text eol=lf
 *.png binary
 *.ico binary
+*.jar binary
+/android/app/src/main/res/raw/ytdlp binary
+/android/gradlew text eol=lf

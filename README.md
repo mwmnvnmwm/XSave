@@ -1,8 +1,17 @@
-# XSave Windows 1.0.0
+# XSave · Android 与 Windows 视频下载
 
-Windows 桌面 X 视频下载工具。Windows 10 1809 及以上 / Windows 11，64 位 x86_64。
+从 X / Twitter 推文保存可用的最高画质视频，支持视频封面和本地下载历史。
 
-[下载最新版](https://github.com/mwmnvnmwm/XSave/releases/latest) · [反馈问题](https://github.com/mwmnvnmwm/XSave/issues) · [参与开发](CONTRIBUTING.md)
+[所有发行版本](https://github.com/mwmnvnmwm/XSave/releases) · [反馈问题](https://github.com/mwmnvnmwm/XSave/issues) · [参与开发](CONTRIBUTING.md)
+
+| 平台 | 当前版本 | 下载 | 源码与使用说明 |
+| --- | --- | --- | --- |
+| Android 10+ | 1.1.1 | [主流手机 ARM64 APK](https://github.com/mwmnvnmwm/XSave/releases/download/android-v1.1.1/XSave-1.1.1-arm64-v8a.apk) · [其他架构及校验文件](https://github.com/mwmnvnmwm/XSave/releases/tag/android-v1.1.1) | [android/](android/README.md) |
+| Windows 10 1809+ / 11 x64 | 1.0.0 | [免安装 ZIP](https://github.com/mwmnvnmwm/XSave/releases/download/v1.0.0/XSave-Windows-1.0.0-x64.zip) | 本页下方；桌面源码位于仓库根目录 |
+
+Android 使用方式：在 X 推文下点“分享” → XSave，默认自动下载到相册 `Movies/XSave`。已有官方版本直接覆盖安装以保留历史；不要先卸载。备用解析默认关闭，可在应用首页启用。
+
+## Windows 版
 
 普通使用者请从 Releases 下载 `XSave-Windows-1.0.0-x64.zip`；GitHub 自动生成的 Source code 压缩包是源码，不是可运行程序。
 
@@ -36,6 +45,8 @@ Windows 桌面 X 视频下载工具。Windows 10 1809 及以上 / Windows 11，6
 最高画质指当前接口返回且可访问的格式，不保证第三方始终可用或提供全部格式。不支持直播、私密推文和付费内容。只接受原推文链接；视频 CDN 直链不能用于完整画质选择。没有内置代理服务，电脑网络须能访问所需站点。
 
 ## 构建
+
+以下为 Windows 构建步骤；Android 的 JDK、Gradle、SDK 和签名配置见 [Android 构建说明](android/README.md#构建)。
 
 Python 3.12 x64，依赖版本见 `requirements-build.txt`。PyInstaller onedir 分发，Qt 动态库保持独立，用户可替换兼容运行库。无需管理员权限。
 

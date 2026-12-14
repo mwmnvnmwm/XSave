@@ -29,3 +29,5 @@ jobs:
         run: python tests/test_core.py
       - name: Qt interaction tests
         run: python tests/test_ui.py
+      - name: Android resolver regression tests
+        run: python android/tests/test_fx_fallback.py
