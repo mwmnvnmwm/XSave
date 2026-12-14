@@ -66,7 +66,7 @@ public final class DownloadService extends Service {
         if(retry!=null) {
             job=Jobs.find(this,retry);
             if(job!=null && (job.active() || !job.url.equals(url))) job=null;
-            if(job!=null) { job.state="queued"; job.message="等待重试"; job.detail=""; job.progress=-1; job.finished=0; Jobs.save(this,job); }
+            if(job!=null) { job.state="queued"; job.message="等待重试"; job.detail=""; job.progress=-1; job.finished=0; Jobs.saveExisting(this,job); }
         } else job=Jobs.newJob(this,url);
         if(job==null) { finishIfIdle(); return START_NOT_STICKY; }
         Token token=new Token();
@@ -189,7 +189,7 @@ public final class DownloadService extends Service {
             String quality=quality(folder,file);
             set(job,"running","正在保存到相册"+quality,-1);
             Uri uri=MediaPublisher.publish(this,file,name,()->token.get() || destroyed);
-            job.uris.add(uri.toString()); job.names.add(name); Jobs.save(this,job);
+            job.uris.add(uri.toString()); job.names.add(name); Jobs.saveExisting(this,job);
         }
         if(failure!=null) throw new DownloadErrors.AttemptsFailed(failure,attempts);
         String selectedQuality=files.size()==1 ? quality(folder,files.get(0)) : " · 所选画质";
@@ -212,7 +212,7 @@ public final class DownloadService extends Service {
             throw new IOException("当前不支持正在直播或尚未开始的视频，请在直播结束后重试");
         VideoMetadata metadata=VideoMetadata.parse(info);
         job.title=metadata.title;job.author=metadata.author;job.thumbnail=metadata.thumbnail;job.videoCount=metadata.count;
-        Jobs.save(this,job);
+        Jobs.saveExisting(this,job);
         Covers.request(this,job);
         File output=new File(folder,"resolved.json");
         JSONArray videos=VideoMetadata.downloadInfo(info);
@@ -252,7 +252,7 @@ public final class DownloadService extends Service {
     private void set(Jobs.Job job,String state,String message,int progress) {
         job.state=state; job.message=message; job.progress=progress;
         if(!job.active() && !state.equals("choosing") && !state.equals("paused"))job.finished=System.currentTimeMillis();
-        Jobs.save(this,job);
+        if(!Jobs.saveExisting(this,job))return;
         if(!destroyed) {
             try { getSystemService(NotificationManager.class).notify(1,notification(message,progress,job.active()?job.id:null)); }
             catch(SecurityException ignored) {}

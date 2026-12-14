@@ -20,7 +20,8 @@ public final class FeatureTest extends InstrumentationTestCase {
         java.nio.file.Files.write(new File(folder,"video.part").toPath(),new byte[]{1,2,3});
         File saved=new File(context.getFilesDir(),"already-saved.mp4");java.nio.file.Files.write(saved.toPath(),new byte[]{4,5,6});
         File cover=Covers.file(context,paused.id);cover.getParentFile().mkdirs();java.nio.file.Files.write(cover.toPath(),new byte[]{7});
-        Jobs.delete(context,paused.id);assertNull(Jobs.find(context,paused.id));assertFalse(folder.exists());assertFalse(cover.exists());assertTrue(saved.isFile());
+        Jobs.delete(context,paused.id);assertNull(Jobs.find(context,paused.id));
+        paused.state="cancelled";assertFalse(Jobs.saveExisting(context,paused));assertNull(Jobs.find(context,paused.id));assertFalse(folder.exists());assertFalse(cover.exists());assertTrue(saved.isFile());
         try{TaskFiles.remove(context,"../outside");fail("Must reject paths outside task cache");}catch(IOException expected){}
         saved.delete();
     }

@@ -103,6 +103,10 @@ final class Jobs {
         if(store(c).getWritableDatabase().insertWithOnConflict("jobs",null,values(j),SQLiteDatabase.CONFLICT_REPLACE)==-1)
             throw new android.database.sqlite.SQLiteException("无法保存下载记录");
     }
+    static synchronized boolean saveExisting(Context c,Job job){
+        if(find(c,job.id)==null)return false;
+        save(c,job);return true;
+    }
     static synchronized void delete(Context c,String id) throws java.io.IOException {
         TaskFiles.remove(c,id);
         store(c).getWritableDatabase().delete("jobs","id=?",new String[]{id});
