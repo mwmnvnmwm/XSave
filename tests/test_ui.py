@@ -1,0 +1,59 @@
+"""Qt interaction checks in an isolated profile; no network required."""
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication
+from xsave.core import Store
+from xsave.ui import MainWindow,STYLE
+
+app=QApplication.instance() or QApplication([]);app.setStyle('Fusion');app.setStyleSheet(STYLE)
+
+
+class UiTests(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory();self.root=Path(self.temp.name)
+        self.store=Store(self.root/'data');self.store.save_settings({'output_dir':str(self.root/'videos')})
+        self.window=MainWindow(self.store,start_worker=False);self.window.show();QTest.qWait(100)
+
+    def tearDown(self):
+        # Complete synthetic jobs so shutdown needs no confirmation.
+        jobs,_=self.store.list(limit=1000)
+        for job in jobs:self.store.update(job['id'],state='done')
+        self.window.close();app.processEvents();self.store.close();self.temp.cleanup()
+
+    def test_paste_enqueue_deduplicate_and_cancel(self):
+        app.clipboard().setText('分享 https://x.com/i/status/123456789/video/1?s=20')
+        self.window.paste();QTest.mouseClick(self.window.download_button,Qt.MouseButton.LeftButton)
+        rows,total=self.store.list();self.assertEqual(total,1);self.assertEqual(rows[0]['state'],'queued')
+        self.window.input.setPlainText('https://x.com/i/status/123456789');self.window.enqueue()
+        self.assertEqual(self.store.list()[1],1)
+        self.window.cancel(rows[0]['id']);self.assertEqual(self.store.get(rows[0]['id'])['state'],'cancelled')
+
+    def test_settings_persist_and_default_privacy(self):
+        self.window.show_page(2);self.assertFalse(self.window.fallback.isChecked())
+        self.window.fallback.setChecked(True);self.window.proxy_mode.setCurrentIndex(self.window.proxy_mode.findData('manual'))
+        self.window.proxy_input.setText('http://127.0.0.1:7890');self.window.save_settings()
+        self.assertTrue(self.store.settings()['fallback']);self.assertEqual(self.store.settings()['proxy_mode'],'manual')
+        self.assertTrue(self.window.proxy_input.isEnabled())
+        self.window.fallback.setChecked(False);self.window.save_settings();self.assertFalse(self.store.settings()['fallback'])
+
+    def test_history_search_status_paging_and_plaintext_titles(self):
+        for i in range(36):
+            job,_=self.store.add('https://x.com/i/status/'+str(1000000000+i),self.root/'videos')
+            self.store.update(job,state='done',title='<b>fixture</b>' if i==35 else 'Other '+str(i))
+        self.window.show_page(1);self.assertEqual(len(self.window.history.cards),30)
+        self.window.load_more();self.assertEqual(len(self.window.history.cards),36)
+        self.window.search.setText('<b>fixture</b>');app.processEvents();self.window.refresh()
+        self.assertEqual(len(self.window.history.cards),1)
+        card=next(iter(self.window.history.cards.values()));self.assertEqual(card.title.textFormat(),Qt.TextFormat.PlainText)
+        self.window.filter.setCurrentIndex(self.window.filter.findData('failed'));self.window.refresh()
+        self.assertEqual(len(self.window.history.cards),0)
+
+
+if __name__=='__main__':unittest.main()

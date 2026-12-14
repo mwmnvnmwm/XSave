@@ -1,0 +1,20 @@
+# 开源组件与对应源码
+
+应用源代码、打包脚本、Windows 图标及 `xsave_fx.py` 以 GPL-3.0 发布。备用插件沿用已验证的 XSave Android 插件，没有复制 FxEmbed 服务端源码。
+
+| 组件 | 版本 | 许可证 / 源码 |
+| --- | --- | --- |
+| Python | 3.12.16 | PSF；[CPython 源码](https://github.com/python/cpython/tree/v3.12.16) |
+| PySide6 Essentials / Shiboken6 | 6.12.1 | LGPL-3.0 / GPL；[对应源码](https://code.qt.io/cgit/pyside/pyside-setup.git/tree/?h=v6.12.1) |
+| Qt | 6.12.1 | LGPL-3.0 / GPL，部分工具有 Qt GPL exception；[源码及子模块](https://code.qt.io/cgit/qt/qt5.git/tree/?h=v6.12.1) |
+| yt-dlp Windows 官方 EXE | 2026.12.12 | 项目 Unlicense，编译发行包含额外组件许可；[发行包](https://github.com/yt-dlp/yt-dlp/releases/tag/2026.12.12)、[对应源码](https://github.com/yt-dlp/yt-dlp/tree/2026.12.12)、[发行说明](https://github.com/yt-dlp/yt-dlp#license) |
+| FFmpeg / FFprobe Gyan essentials | 9.1 | GPL-3.0；[构建提供方](https://www.gyan.dev/ffmpeg/builds/)、[对应 FFmpeg 源码](https://github.com/FFmpeg/FFmpeg/commit/74e4393595) |
+| PyInstaller | 6.22.3 | GPL-2.0-or-later，含打包发行例外；[源码](https://github.com/pyinstaller/pyinstaller/tree/v6.22.3) |
+
+Qt DLL、Python DLL、插件和下载工具以独立文件分发，未修改上述组件源码。原始许可全文随 `licenses/` 提供，FFmpeg 的确切配置、外部依赖及来源说明保留在 `vendor/FFmpeg-README.txt`（发行包内为 `_internal/vendor/FFmpeg-README.txt`）。重建 FFmpeg 时应使用该配置及相应依赖；依赖组件源码来源见提供方构建文档。
+
+PyInstaller 的许可证例外允许独立作品按自己的许可分发。构建时使用 PyInstaller hooks，源码构建依赖见 requirements-build.txt。
+
+FxTwitter 是可选外部 API，不随程序分发，也不由 XSave 控制。[接口说明](https://docs.fxembed.com/)，[服务源码](https://github.com/FxEmbed/FxEmbed)。启用时的数据传输已在设置界面披露。
+
+Qt 6.12 的 Windows 系统要求参见[官方支持平台](https://doc.qt.io/qt-6/supported-platforms.html)。本次在 Windows 10 22H2（19045）主机验证，未在独立 Windows 11 机器上运行。

@@ -1,0 +1,141 @@
+import json
+from pathlib import Path
+import sys
+import tempfile
+import threading
+import time
+import unittest
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from xsave.core import (Store, Downloader, Cancelled, parse_tweet, flatten_info,
+                        publish_file, proxy_value, friendly_error, safe_thumbnail)
+
+
+class CoreTests(unittest.TestCase):
+    def test_shared_links(self):
+        self.assertEqual(parse_tweet('分享 https://x.com/example/status/1234567890123456789/video/1?s=20'),
+                         'https://x.com/i/status/1234567890123456789')
+        self.assertEqual(parse_tweet('https://mobile.twitter.com/user/status/123456789'), 'https://x.com/i/status/123456789')
+        for value in ('https://x.com.evil.test/u/status/123456789','https://user@x.com/u/status/123456789',
+                      'https://x.com/u/status/123456789/unknown','https://x.com/home','file:///x.com/u/status/123456789'):
+            self.assertIsNone(parse_tweet(value))
+
+    def test_flatten_all_nested_videos_and_reject_missing(self):
+        first={'id':'one','formats':[{'url':'a'}],'requested_downloads':[{'url':'old'}]}
+        second={'id':'two','url':'b'}
+        self.assertEqual(flatten_info({'entries':[first,{'entries':[second]}]}),[first,second])
+        for info in ({'entries':[]},{'entries':[None]},{}):
+            with self.assertRaises(ValueError):flatten_info(info)
+
+    def test_proxy_validation(self):
+        self.assertEqual(proxy_value({'proxy_mode':'direct'}),'')
+        self.assertEqual(proxy_value({'proxy_mode':'manual','proxy_url':'http://127.0.0.1:7890'}),'http://127.0.0.1:7890')
+        for url in ('http://user:pass@localhost:80','file:///secret','localhost:80','http://localhost'):
+            with self.assertRaises(ValueError):proxy_value({'proxy_mode':'manual','proxy_url':url})
+
+    def test_error_and_thumbnail_boundaries(self):
+        self.assertNotIn('登录',friendly_error('Unable to download webpage: site-packages/yt_dlp'))
+        self.assertTrue(safe_thumbnail('https://pbs.twimg.com/a.jpg'))
+        for url in ('http://pbs.twimg.com/a','https://pbs.twimg.com.evil/a','file:///secret','https://user@pbs.twimg.com/a'):
+            self.assertFalse(safe_thumbnail(url))
+
+    def test_history_restart_search_and_recovery(self):
+        with tempfile.TemporaryDirectory() as temp:
+            store=Store(temp)
+            one,created=store.add('https://x.com/i/status/123456789',temp);self.assertTrue(created)
+            same,created=store.add('https://x.com/i/status/123456789',temp);self.assertFalse(created);self.assertEqual(one,same)
+            store.update(one,title='100%_课程',author='作者',cover='cover.jpg',state='downloading')
+            for i in range(135):
+                job,_=store.add('https://x.com/i/status/'+str(1000000000+i),temp)
+                store.update(job,state='done',message='已保存')
+            store.save_settings({'fallback':True});store.close()
+            store=Store(temp);store.recover()
+            self.assertTrue(store.settings()['fallback']);self.assertEqual(store.get(one)['state'],'interrupted')
+            self.assertEqual(store.get(one)['cover'],'cover.jpg')
+            self.assertEqual(store.list(limit=20)[1],136);self.assertEqual(len(store.list(limit=20)[0]),20)
+            self.assertEqual(store.list('%_')[1],1);self.assertEqual(store.list("' OR 1=1 --")[1],0)
+            self.assertEqual(store.list(status='done')[1],135);store.close()
+
+    def test_publish_atomic_idempotent_and_no_overwrite(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder=Path(temp);source=folder/'source.mp4';source.write_bytes(b'new-content')
+            output=folder/'out';output.mkdir();old=output/'video.mp4';old.write_bytes(b'old-content')
+            target=publish_file(source,output,'video.mp4')
+            self.assertNotEqual(target,old);self.assertEqual(old.read_bytes(),b'old-content')
+            self.assertEqual(publish_file(source,output,'video.mp4'),target)
+            self.assertFalse(list(output.glob('*.partial')))
+
+    def test_cancel_during_publication_leaves_no_half_video(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp);source=root/'input.mp4';source.write_bytes(b'x'*2000000)
+            def stop():raise Cancelled()
+            with self.assertRaises(Cancelled):publish_file(source,root/'out','video.mp4',stop)
+            self.assertEqual(list((root/'out').iterdir()),[])
+
+    def test_fallback_is_opt_in_and_download_uses_flat_metadata(self):
+        class Fake(Downloader):
+            def command(self,args,on_line=None,timeout=0):
+                self.commands.append(args)
+                if '--dump-single-json' in args:
+                    if args[-1].startswith('xsave-fx:'):
+                        return json.dumps({'entries':[{'id':'1','title':'sample','formats':[{'url':'https://video.twimg.com/a.mp4'}]}]})
+                    raise RuntimeError('No video could be found in this tweet')
+                info=json.loads(Path(args[args.index('--load-info-json')+1]).read_text(encoding='utf-8'))
+                assert isinstance(info,list) and info[0]['id']=='1'
+                folder=Path(args[args.index('-o')+1]).parent
+                path=folder/'1.mp4';path.write_bytes(b'complete-video')
+                (folder/'1.info.json').write_text(json.dumps({'width':1920,'height':1080}))
+                Path(args[args.index('--print-to-file')+2]).write_text(str(path),encoding='utf-8')
+                return ''
+            def cover_from_video(self,*args):return None
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp);store=Store(root/'db');dl=Fake(store);dl.commands=[]
+            self.assertFalse(store.settings()['fallback'])
+            job,_=store.add('https://x.com/i/status/123456789',root/'out');dl.run(job)
+            self.assertEqual(store.get(job)['state'],'failed');self.assertEqual(len(dl.commands),2)
+            store.save_settings({'fallback':True});store.update(job,state='queued');dl.run(job)
+            result=store.get(job);self.assertEqual(result['state'],'done');self.assertEqual(result['source'],'FxTwitter')
+            files=json.loads(result['files']);self.assertEqual(files[0]['quality'],'1920 × 1080')
+            self.assertTrue(Path(files[0]['path']).exists());self.assertIn('--abort-on-unavailable-fragments',dl.commands[-1])
+            store.close()
+
+    def test_cancelled_queued_job_does_not_start(self):
+        with tempfile.TemporaryDirectory() as temp:
+            store=Store(temp);job,_=store.add('https://x.com/i/status/123456789',temp)
+            downloader=Downloader(store);downloader.cancel_job(job);downloader.run(job)
+            self.assertEqual(store.get(job)['state'],'cancelled');self.assertIsNone(downloader.process);store.close()
+
+    def test_cancel_terminates_a_running_child_process(self):
+        with tempfile.TemporaryDirectory() as temp:
+            store=Store(temp);downloader=Downloader(store);result=[]
+            def run():
+                try:downloader.command([sys.executable,'-c','import time;time.sleep(30)'])
+                except Cancelled:result.append('cancelled')
+            thread=threading.Thread(target=run);thread.start()
+            try:
+                deadline=time.monotonic()+5
+                while downloader.process is None and time.monotonic()<deadline:time.sleep(0.01)
+                self.assertIsNotNone(downloader.process)
+                child=downloader.process;downloader.cancel();thread.join(5)
+                self.assertFalse(thread.is_alive());self.assertIsNotNone(child.poll());self.assertEqual(result,['cancelled'])
+            finally:
+                downloader.cancel();thread.join(5);store.close()
+
+    def test_partial_playlist_keeps_completed_file_on_error(self):
+        class Partial(Downloader):
+            def command(self,args,on_line=None,timeout=0):
+                if '--dump-single-json' in args:
+                    return json.dumps({'entries':[{'id':str(i),'formats':[{'url':'https://video.twimg.com/a.mp4'}]} for i in (1,2)]})
+                folder=Path(args[args.index('-o')+1]).parent;video=folder/'1.mp4';video.write_bytes(b'complete')
+                Path(args[args.index('--print-to-file')+2]).write_text(str(video),encoding='utf-8')
+                (folder/'2.mp4.part').write_bytes(b'incomplete')
+                raise RuntimeError('second video failed')
+            def cover_from_video(self,*_):return None
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp);store=Store(root/'data');job,_=store.add('https://x.com/i/status/123456789',root/'out')
+            Partial(store).run(job);result=store.get(job)
+            self.assertEqual(result['state'],'failed');self.assertEqual(len(json.loads(result['files'])),1)
+            self.assertEqual(len(list((root/'out').iterdir())),1);store.close()
+
+
+if __name__=='__main__':unittest.main()

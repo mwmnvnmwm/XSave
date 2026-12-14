@@ -1,0 +1,497 @@
+"""Persistent jobs and a subprocess-based downloader, independent of the GUI."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import sqlite3
+import subprocess
+import sys
+import threading
+import time
+import urllib.parse
+import urllib.request
+import uuid
+
+from . import VERSION
+
+ACTIVE = ('queued', 'resolving', 'downloading', 'saving')
+RESOURCE_ROOT = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parents[1]))
+NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
+
+
+def parse_tweet(text: str) -> str | None:
+    for value in re.findall(r'https?://[^\s<>"\[\]]+', text or '', flags=re.I):
+        try:
+            parsed = urllib.parse.urlsplit(value.rstrip(').,，。；;！!'))
+            if (parsed.hostname or '').lower() not in ('x.com', 'www.x.com', 'twitter.com', 'www.twitter.com', 'mobile.twitter.com', 'mobile.x.com'):
+                continue
+            if parsed.username or parsed.password or parsed.port not in (None, 80, 443):
+                continue
+            match = re.fullmatch(r'/[A-Za-z0-9_]+/status/(\d{5,25})(?:/(?:video|photo)/\d+)?/?', parsed.path)
+            if match:
+                return 'https://x.com/i/status/' + match[1]
+        except ValueError:
+            pass
+    return None
+
+
+def flatten_info(info):
+    """Keep every video; yt-dlp's normal info-file cleaner removes stale selections."""
+    videos = []
+    def collect(item, depth=0):
+        if depth > 8 or not isinstance(item, dict):
+            raise ValueError('解析结果中的视频列表不完整')
+        if 'entries' in item:
+            if not isinstance(item['entries'], list):
+                raise ValueError('解析结果中的视频列表无效')
+            for entry in item['entries']:
+                collect(entry, depth + 1)
+        elif item.get('formats') or item.get('url'):
+            videos.append(item)
+        else:
+            raise ValueError('解析结果未包含可下载格式')
+    collect(info)
+    if not videos:
+        raise ValueError('解析接口未返回视频信息')
+    return videos
+
+
+def safe_thumbnail(url):
+    try:
+        p = urllib.parse.urlsplit(url or '')
+        return p.scheme == 'https' and p.hostname in ('pbs.twimg.com', 'video.twimg.com') and not p.username and not p.password and p.port in (None, 443)
+    except ValueError:
+        return False
+
+
+def proxy_value(settings):
+    mode = settings.get('proxy_mode', 'system')
+    if mode == 'direct':
+        return ''
+    if mode == 'manual':
+        value = settings.get('proxy_url', '').strip()
+        parsed = urllib.parse.urlsplit(value)
+        if parsed.scheme not in ('http', 'https', 'socks5', 'socks5h') or not parsed.hostname or not parsed.port:
+            raise ValueError('手动代理应类似 http://127.0.0.1:7890')
+        if parsed.username or parsed.password:
+            raise ValueError('此版本请使用无需账号密码的本地代理')
+        return value
+    proxies = urllib.request.getproxies()
+    return proxies.get('https') or proxies.get('http') or proxies.get('all') or ''
+
+
+def friendly_error(detail):
+    text = str(detail).lower()
+    if any(x in text for x in ('no space left', 'disk full', '空间不足', 'winerror 112')):
+        return '磁盘空间不足，请清理或更改保存位置'
+    if any(x in text for x in ('permission denied', 'winerror 5', '拒绝访问')):
+        return '无法写入保存位置，请选择可写文件夹'
+    if '429' in text or 'too many requests' in text:
+        return '接口请求过于频繁，请稍后重试'
+    if any(x in text for x in ('timed out', 'timeout', 'connection refused', 'name resolution', 'getaddrinfo', '10061')):
+        return '网络连接失败，请检查代理和网络设置'
+    if any(x in text for x in ('no video', '未返回视频', 'no usable video')):
+        return '解析接口未返回视频，可检查备用解析设置后重试'
+    if any(x in text for x in ('log in', 'login required', 'private tweet', 'protected tweet')):
+        return '接口提示需要登录或内容受限；当前应用不读取 X 账号'
+    if '403' in text:
+        return '服务器拒绝了请求（403），请查看失败详情'
+    return '下载未完成，请查看详情或重试'
+
+
+class Store:
+    def __init__(self, root):
+        self.root = Path(root).resolve()
+        self.root.mkdir(parents=True, exist_ok=True)
+        self.lock = threading.RLock()
+        self.db = sqlite3.connect(self.root / 'history.sqlite3', check_same_thread=False)
+        self.db.row_factory = sqlite3.Row
+        self.db.execute('PRAGMA journal_mode=WAL')
+        self.db.executescript('''
+            CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS jobs (
+                id TEXT PRIMARY KEY, url TEXT NOT NULL, state TEXT NOT NULL,
+                title TEXT NOT NULL DEFAULT '', author TEXT NOT NULL DEFAULT '',
+                message TEXT NOT NULL DEFAULT '', detail TEXT NOT NULL DEFAULT '',
+                progress REAL NOT NULL DEFAULT -1, cover TEXT NOT NULL DEFAULT '',
+                count INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL DEFAULT '',
+                created REAL NOT NULL, finished REAL NOT NULL DEFAULT 0,
+                output_dir TEXT NOT NULL, files TEXT NOT NULL DEFAULT '[]');
+            CREATE INDEX IF NOT EXISTS jobs_created ON jobs(created DESC);
+        ''')
+        self.db.commit()
+
+    def settings(self):
+        with self.lock:
+            values = {'output_dir': str(Path.home() / 'Videos' / 'XSave'), 'fallback': False,
+                      'proxy_mode': 'system', 'proxy_url': ''}
+            values.update({r['key']: json.loads(r['value']) for r in self.db.execute('SELECT * FROM settings')})
+            return values
+
+    def save_settings(self, values):
+        with self.lock, self.db:
+            for key, value in values.items():
+                self.db.execute('INSERT OR REPLACE INTO settings VALUES (?,?)', (key, json.dumps(value, ensure_ascii=False)))
+
+    def recover(self):
+        with self.lock, self.db:
+            self.db.execute("UPDATE jobs SET state='interrupted', message='上次下载中断，可以重试', finished=? WHERE state IN ('queued','resolving','downloading','saving')", (time.time(),))
+
+    def add(self, url, output_dir):
+        with self.lock, self.db:
+            row = self.db.execute("SELECT id FROM jobs WHERE url=? AND state IN ('queued','resolving','downloading','saving')", (url,)).fetchone()
+            if row:
+                return row['id'], False
+            job_id = uuid.uuid4().hex
+            self.db.execute('INSERT INTO jobs(id,url,state,message,created,output_dir) VALUES(?,?,?,?,?,?)',
+                            (job_id, url, 'queued', '等待下载', time.time(), str(Path(output_dir).resolve())))
+            return job_id, True
+
+    def get(self, job_id):
+        with self.lock:
+            row = self.db.execute('SELECT * FROM jobs WHERE id=?', (job_id,)).fetchone()
+            return dict(row) if row else None
+
+    def update(self, job_id, **values):
+        allowed = {'state','title','author','message','detail','progress','cover','count','source','finished','files'}
+        if not values or not set(values) <= allowed:
+            raise ValueError('Invalid job update')
+        with self.lock, self.db:
+            self.db.execute('UPDATE jobs SET ' + ','.join(k + '=?' for k in values) + ' WHERE id=?', (*values.values(), job_id))
+
+    def list(self, search='', status='', limit=30):
+        clauses, args = [], []
+        if search:
+            clauses.append("instr(lower(title || ' ' || author || ' ' || url),lower(?))>0")
+            args.append(search)
+        if status == 'active':
+            clauses.append("state IN ('queued','resolving','downloading','saving')")
+        elif status == 'failed':
+            clauses.append("state IN ('failed','interrupted','cancelled')")
+        elif status:
+            clauses.append('state=?'); args.append(status)
+        where = ' WHERE ' + ' AND '.join(clauses) if clauses else ''
+        with self.lock:
+            total = self.db.execute('SELECT COUNT(*) FROM jobs' + where, args).fetchone()[0]
+            rows = self.db.execute('SELECT * FROM jobs' + where + ' ORDER BY created DESC LIMIT ?', (*args, limit))
+            return [dict(r) for r in rows], total
+
+    def queued(self):
+        with self.lock:
+            row = self.db.execute("SELECT * FROM jobs WHERE state='queued' ORDER BY created LIMIT 1").fetchone()
+            return dict(row) if row else None
+
+    def close(self):
+        with self.lock:
+            self.db.close()
+
+
+class Cancelled(Exception):
+    pass
+
+
+class Downloader:
+    def __init__(self, store, notify=lambda *_: None, resources=RESOURCE_ROOT):
+        self.store, self.notify = store, notify
+        self.resources = Path(resources)
+        self.process = None
+        self.process_lock = threading.Lock()
+        self.stop = threading.Event()
+        self.closing = threading.Event()
+        self.current = None
+
+    def cancel(self):
+        self.stop.set()
+        with self.process_lock:
+            proc = self.process
+            if proc and proc.poll() is None:
+                if os.name == 'nt':
+                    subprocess.run(['taskkill', '/PID', str(proc.pid), '/T', '/F'], stdout=subprocess.DEVNULL,
+                                   stderr=subprocess.DEVNULL, creationflags=NO_WINDOW, timeout=15)
+                else:
+                    proc.kill()
+
+    def check(self):
+        if self.stop.is_set() or self.closing.is_set():
+            raise Cancelled()
+
+    def cancel_job(self, job_id):
+        with self.process_lock:
+            running = self.current == job_id
+            if running:
+                self.stop.set()
+            else:
+                job = self.store.get(job_id)
+                if job and job['state'] == 'queued':
+                    self.set(job_id, state='cancelled', message='已取消', finished=time.time())
+        if running:
+            self.cancel()
+
+    def set(self, job_id, **values):
+        self.store.update(job_id, **values)
+        self.notify(job_id)
+
+    def command(self, args, on_line=None, timeout=0):
+        self.check()
+        env = os.environ.copy()
+        env['PYTHONIOENCODING'] = 'utf-8'
+        env['PYTHONDONTWRITEBYTECODE'] = '1'
+        with self.process_lock:
+            self.check()
+            proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                    encoding='utf-8', errors='replace', creationflags=NO_WINDOW, env=env)
+            self.process = proc
+        timer = threading.Timer(timeout, proc.kill) if timeout else None
+        if timer:
+            timer.start()
+        lines = []
+        try:
+            for line in proc.stdout:
+                self.check()
+                if on_line:
+                    on_line(line.rstrip())
+                lines.append(line)
+                if len(lines) > 400:
+                    del lines[:100]
+            code = proc.wait()
+            self.check()
+            output = ''.join(lines)
+            if code:
+                raise RuntimeError(output[-10000:] or f'工具退出，错误码 {code}')
+            return output
+        finally:
+            if timer:
+                timer.cancel()
+            if proc.poll() is None:
+                proc.kill(); proc.wait()
+            proc.stdout.close()
+            with self.process_lock:
+                if self.process is proc:
+                    self.process = None
+
+    def base_command(self, settings):
+        return [str(self.resources/'vendor/yt-dlp.exe'), '--ignore-config', '--no-cache-dir',
+                '--encoding', 'utf-8', '--no-colors', '--socket-timeout', '25', '--retries', '2',
+                '--proxy', proxy_value(settings), '--ffmpeg-location', str(self.resources/'vendor')]
+
+    def run(self, job_id):
+        with self.process_lock:
+            job = self.store.get(job_id)
+            if self.closing.is_set() or not job or job['state'] != 'queued':
+                return
+            self.current = job_id
+            self.stop.clear()
+            self.set(job_id, state='resolving', message='正在准备下载', progress=-1)
+        attempts = []
+        stage = '解析'
+        folder = self.store.root/'staging'/job_id
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            settings = self.store.settings()
+            output = Path(job['output_dir'])
+            output.mkdir(parents=True, exist_ok=True)
+            if min(shutil.disk_usage(folder).free, shutil.disk_usage(output).free) < 100*1024*1024:
+                raise OSError('磁盘空间不足 100 MB')
+            videos, provider = None, ''
+            for source in ('X', 'X Syndication', 'FxTwitter'):
+                self.check()
+                if source == 'FxTwitter' and not self.store.settings().get('fallback', False):
+                    break
+                self.set(job_id, state='resolving', message='正在解析最高画质 · ' + source, progress=-1)
+                args = self.base_command(settings) + ['--yes-playlist', '--skip-download', '--dump-single-json']
+                url = job['url']
+                if source == 'X Syndication':
+                    args += ['--extractor-args', 'twitter:api=syndication']
+                elif source == 'FxTwitter':
+                    args += ['--plugin-dirs', str(self.resources/'plugins')]
+                    url = 'xsave-fx:' + job['url'].rsplit('/', 1)[-1]
+                try:
+                    raw = self.command(args + [url], timeout=180)
+                    line = next((line for line in reversed(raw.splitlines()) if line.lstrip().startswith('{')), None)
+                    if not line:
+                        raise ValueError(raw[-5000:] or '接口未返回视频信息')
+                    videos = flatten_info(json.loads(line)); provider = source
+                    break
+                except Cancelled:
+                    raise
+                except Exception as error:
+                    attempts.append(source + '\n' + str(error)[-5000:])
+            if not videos:
+                raise RuntimeError('\n\n'.join(attempts) or '解析接口未返回视频信息')
+            first = videos[0]
+            self.set(job_id, title=str(first.get('title') or '')[:350], author=str(first.get('uploader') or ''),
+                     count=len(videos), source=provider, message='解析成功，准备下载', detail='')
+            cover = self.cover_from_url(first.get('thumbnail'), job_id, settings)
+            if cover:
+                self.set(job_id, cover=str(cover))
+            self.check()
+            info_file = folder/'resolved.json'
+            info_file.write_text(json.dumps(videos, ensure_ascii=False), encoding='utf-8')
+            completed = folder/'completed.txt'
+            args = self.base_command(settings) + [
+                '--yes-playlist', '--no-abort-on-error', '--newline', '--no-mtime',
+                '--format', 'bestvideo*+bestaudio/best', '--format-sort-force', '--format-sort', 'res,fps,br',
+                '--merge-output-format', 'mp4/mkv', '--write-info-json', '--no-write-playlist-metafiles',
+                '--fragment-retries', '3', '--abort-on-unavailable-fragments', '--concurrent-fragments', '3',
+                '--restrict-filenames', '--progress', '--progress-template',
+                'download:XSAVE_PROGRESS:%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s',
+                '--load-info-json', str(info_file), '-o', str(folder/'%(id)s.%(ext)s'),
+                '--print-to-file', 'after_move:%(filepath)s', str(completed)]
+            last = [0.0]
+            def progress(line):
+                if 'XSAVE_PROGRESS:' in line and time.monotonic()-last[0] > 0.25:
+                    last[0] = time.monotonic()
+                    text = line.split('XSAVE_PROGRESS:', 1)[1]
+                    fields = text.split('|'); match = re.search(r'([\d.]+)%', fields[0])
+                    value = min(100, float(match[1])) if match else -1
+                    speed = fields[1].strip() if len(fields)>1 else ''
+                    self.set(job_id, state='downloading', progress=value,
+                             message=f'正在下载最高画质 · {fields[0].strip()}  {speed}')
+            stage = '下载或合并'
+            self.set(job_id, state='downloading', progress=-1, message='正在下载最高画质')
+            failure = None
+            try:
+                self.command(args, progress)
+            except Cancelled:
+                raise
+            except Exception as error:
+                failure = error
+            self.check()
+            stage = '保存视频'
+            files = []
+            if completed.exists():
+                for value in dict.fromkeys(completed.read_text(encoding='utf-8').splitlines()):
+                    path = Path(value).resolve()
+                    if path.is_relative_to(folder.resolve()) and path.is_file() and path.suffix.lower() in ('.mp4','.mkv','.webm','.mov') and path.stat().st_size:
+                        files.append(path)
+            saved = json.loads(self.store.get(job_id)['files'])
+            self.set(job_id, state='saving', message='正在保存完整视频', progress=-1)
+            for video in files:
+                self.check()
+                name = 'X_' + job['url'].rsplit('/',1)[-1] + '_' + video.name
+                old = next((item for item in saved if item['source_name']==video.name and Path(item['path']).is_file()), None)
+                if old:
+                    continue
+                destination = publish_file(video, output, name, self.check)
+                quality = ''
+                meta = video.with_suffix('.info.json')
+                if meta.is_file():
+                    data = json.loads(meta.read_text(encoding='utf-8'))
+                    if data.get('width') and data.get('height'):
+                        quality = f"{data['width']} × {data['height']}"
+                saved.append({'path':str(destination), 'source_name':video.name, 'quality':quality})
+                self.set(job_id, files=json.dumps(saved, ensure_ascii=False))
+                if not self.store.get(job_id)['cover']:
+                    cover = self.cover_from_video(video, job_id)
+                    if cover:
+                        self.set(job_id, cover=str(cover))
+            if failure:
+                stage = '下载或合并'; raise failure
+            if not saved:
+                raise RuntimeError('引擎没有生成完整的视频文件')
+            quality = ' · ' + saved[0]['quality'] if len(saved)==1 and saved[0]['quality'] else ''
+            self.set(job_id, state='done', message=f'已保存 {len(saved)} 个视频{quality}', progress=100, finished=time.time(), detail='')
+            # Only the known per-job staging directory is removed after publication.
+            if folder.parent.resolve() == (self.store.root/'staging').resolve() and folder.name == job_id:
+                try:
+                    shutil.rmtree(folder)
+                except OSError:
+                    pass  # Completed media must stay successful if temporary cleanup fails.
+        except Cancelled:
+            saved = json.loads(self.store.get(job_id)['files'])
+            self.set(job_id, state='cancelled', message='已取消' + (f'，已保留 {len(saved)} 个视频' if saved else ''), progress=-1, finished=time.time())
+        except Exception as error:
+            saved = json.loads(self.store.get(job_id)['files'])
+            detail = f'XSave Windows {VERSION}\n{job["url"]}\n阶段：{stage}\n匿名访问，不读取浏览器账号\n\n'
+            if stage != '解析' and attempts:
+                detail += '\n\n'.join(attempts) + '\n\n'
+            detail += str(error)[-16000:]
+            message = friendly_error(error) + (f'（已保留 {len(saved)} 个视频）' if saved else '')
+            self.set(job_id, state='failed', message=message, detail=detail, progress=-1, finished=time.time())
+        finally:
+            self.current = None
+
+    def cover_from_url(self, url, job_id, settings):
+        if not safe_thumbnail(url):
+            return None
+        class Redirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, req, fp, code, msg, headers, newurl):
+                if not safe_thumbnail(newurl):
+                    raise ValueError('Invalid thumbnail redirect')
+                return super().redirect_request(req,fp,code,msg,headers,newurl)
+        try:
+            proxy = proxy_value(settings)
+            if proxy.startswith('socks'):
+                return None  # Local frame extraction will provide a cover after download.
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({'http':proxy,'https':proxy} if proxy else {}), Redirect())
+            with opener.open(urllib.request.Request(url, headers={'User-Agent':'XSave/1.0'}), timeout=10) as response:
+                if not response.headers.get('Content-Type','').startswith('image/'):
+                    return None
+                data = response.read(6*1024*1024 + 1)
+            if len(data) > 6*1024*1024:
+                return None
+            folder = self.store.root/'covers'; folder.mkdir(exist_ok=True)
+            path = folder/(job_id+'.jpg'); path.write_bytes(data)
+            return path
+        except Exception:
+            return None
+
+    def cover_from_video(self, video, job_id):
+        try:
+            folder = self.store.root/'covers'; folder.mkdir(exist_ok=True)
+            path = folder/(job_id+'.jpg')
+            self.command([str(self.resources/'vendor/ffmpeg.exe'), '-hide_banner', '-loglevel', 'error',
+                          '-nostdin', '-y', '-ss', '0', '-i', str(video), '-frames:v', '1', '-vf',
+                          'scale=480:480:force_original_aspect_ratio=decrease', str(path)], timeout=20)
+            return path if path.is_file() else None
+        except Cancelled:
+            raise
+        except Exception:
+            return None
+
+
+def publish_file(source, folder, name, check=lambda: None):
+    """Write beside destination and atomically publish without clobbering prior files."""
+    source, folder = Path(source), Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    if Path(name).name != name:
+        raise ValueError('Invalid output filename')
+    partial = folder/('.xsave-' + uuid.uuid4().hex + '.partial')
+    try:
+        with source.open('rb') as inp, partial.open('xb') as out:
+            while chunk := inp.read(1024*1024):
+                check(); out.write(chunk)
+            out.flush(); os.fsync(out.fileno())
+        if partial.stat().st_size != source.stat().st_size:
+            raise OSError('文件校验失败')
+        check()
+        for index in range(10000):
+            suffix = '' if index==0 else f'_{index+1}'
+            dest = folder/(Path(name).stem+suffix+Path(name).suffix)
+            if dest.exists():
+                # Makes publication idempotent if the process stopped just before
+                # the SQLite commit; distinct same-name files are preserved.
+                if dest.is_file() and dest.stat().st_size==source.stat().st_size:
+                    def digest(p):
+                        h=hashlib.sha256()
+                        with p.open('rb') as f:
+                            while b:=f.read(1024*1024):check();h.update(b)
+                        return h.digest()
+                    if digest(dest)==digest(source):
+                        return dest
+                continue
+            try:
+                if os.name == 'nt':
+                    os.rename(partial, dest)  # Windows rename refuses an existing target.
+                else:
+                    os.link(partial, dest); partial.unlink()
+                return dest
+            except FileExistsError:
+                continue
+        raise OSError('同名文件过多，请更改保存目录')
+    finally:
+        partial.unlink(missing_ok=True)

@@ -1,0 +1,35 @@
+/build/
+/dist/
+/.venv/
+/venv/
+/.test*/
+/release/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.idea/
+.vscode/
+Thumbs.db
+.DS_Store
+# Verified native tools are distributed as Release assets.
+/vendor/*.exe
+/vendor/*.zip
+*.partial
+*.part
+# User data and credentials must never be committed.
+*.sqlite3*
+*.db
+*.log
+*.mp4
+*.mkv
+*.webm
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.jks
+*.keystore
+signing.properties
+local.properties
