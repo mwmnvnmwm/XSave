@@ -17,6 +17,7 @@ import urllib.request
 import uuid
 
 from . import VERSION
+from .quality import choices, selected_info
 
 ACTIVE = ('queued', 'resolving', 'downloading', 'saving')
 RESOURCE_ROOT = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parents[1]))
@@ -159,6 +160,10 @@ class Store:
                 output_dir TEXT NOT NULL, files TEXT NOT NULL DEFAULT '[]');
             CREATE INDEX IF NOT EXISTS jobs_created ON jobs(created DESC);
         ''')
+        columns = {r[1] for r in self.db.execute('PRAGMA table_info(jobs)')}
+        for name, default in (('options','[]'),('selection','{}')):
+            if name not in columns:
+                self.db.execute(f"ALTER TABLE jobs ADD COLUMN {name} TEXT NOT NULL DEFAULT '{default}'")
         self.db.commit()
 
     def settings(self):
@@ -179,12 +184,12 @@ class Store:
 
     def add(self, url, output_dir):
         with self.lock, self.db:
-            row = self.db.execute("SELECT id FROM jobs WHERE url=? AND state IN ('queued','resolving','downloading','saving')", (url,)).fetchone()
+            row = self.db.execute("SELECT id FROM jobs WHERE url=? AND state IN ('queued','resolving','downloading','saving','choosing')", (url,)).fetchone()
             if row:
                 return row['id'], False
             job_id = uuid.uuid4().hex
             self.db.execute('INSERT INTO jobs(id,url,state,message,created,output_dir) VALUES(?,?,?,?,?,?)',
-                            (job_id, url, 'queued', '等待下载', time.time(), str(Path(output_dir).resolve())))
+                            (job_id, url, 'queued', '等待解析画质', time.time(), str(Path(output_dir).resolve())))
             return job_id, True
 
     def get(self, job_id):
@@ -193,7 +198,7 @@ class Store:
             return dict(row) if row else None
 
     def update(self, job_id, **values):
-        allowed = {'state','title','author','message','detail','progress','cover','count','source','finished','files'}
+        allowed = {'state','title','author','message','detail','progress','cover','count','source','finished','files','options','selection'}
         if not values or not set(values) <= allowed:
             raise ValueError('Invalid job update')
         with self.lock, self.db:
@@ -205,9 +210,9 @@ class Store:
             clauses.append("instr(lower(title || ' ' || author || ' ' || url),lower(?))>0")
             args.append(search)
         if status == 'active':
-            clauses.append("state IN ('queued','resolving','downloading','saving')")
+            clauses.append("state IN ('queued','resolving','downloading','saving','choosing')")
         elif status == 'failed':
-            clauses.append("state IN ('failed','interrupted','cancelled')")
+            clauses.append("state IN ('failed','interrupted','cancelled','paused')")
         elif status:
             clauses.append('state=?'); args.append(status)
         where = ' WHERE ' + ' AND '.join(clauses) if clauses else ''
@@ -215,6 +220,31 @@ class Store:
             total = self.db.execute('SELECT COUNT(*) FROM jobs' + where, args).fetchone()[0]
             rows = self.db.execute('SELECT * FROM jobs' + where + ' ORDER BY created DESC LIMIT ?', (*args, limit))
             return [dict(r) for r in rows], total
+
+    def choose(self, job_id, selection):
+        with self.lock, self.db:
+            job = self.get(job_id)
+            if not job or job['state'] != 'choosing': return False
+            groups = json.loads(job['options'])
+            if set(selection) != {g['id'] for g in groups} or any(selection[g['id']] not in {f['id'] for f in g['formats']} for g in groups):
+                raise ValueError('请为每个视频选择有效画质')
+            self.update(job_id, selection=json.dumps(selection), state='queued', message='等待下载所选画质', finished=0)
+            return True
+
+    def remove(self, job_id):
+        if not re.fullmatch(r'[a-f0-9]{32}',job_id):raise ValueError('Invalid job ID')
+        folder=self.root/'staging'/job_id
+        if folder.is_dir() and folder.resolve().parent == (self.root/'staging').resolve():shutil.rmtree(folder)
+        (self.root/'covers'/(job_id+'.jpg')).unlink(missing_ok=True)
+        with self.lock, self.db:self.db.execute('DELETE FROM jobs WHERE id=?',(job_id,))
+
+    def resume(self, job_id):
+        with self.lock:
+            job=self.get(job_id)
+            if not job or job['state'] not in ('paused','cancelled','interrupted','failed'):return False
+            choosing=bool(json.loads(job['options'])) and not json.loads(job['selection'])
+            self.update(job_id,state='choosing' if choosing else 'queued',message='请选择画质后继续' if choosing else '等待继续下载',detail='',finished=0)
+            return True
 
     def queued(self):
         with self.lock:
@@ -235,8 +265,10 @@ class Downloader:
         self.store, self.notify = store, notify
         self.resources = Path(resources)
         self.process = None
-        self.process_lock = threading.Lock()
+        self.process_lock = threading.RLock()
         self.stop = threading.Event()
+        self.pausing = threading.Event()
+        self.deleting = threading.Event()
         self.closing = threading.Event()
         self.current = None
 
@@ -262,10 +294,31 @@ class Downloader:
                 self.stop.set()
             else:
                 job = self.store.get(job_id)
-                if job and job['state'] == 'queued':
+                if job and job['state'] in ('queued','choosing'):
                     self.set(job_id, state='cancelled', message='已取消', finished=time.time())
         if running:
             self.cancel()
+
+    def pause_job(self, job_id):
+        with self.process_lock:
+            if self.current == job_id:
+                self.pausing.set();self.cancel()
+            else:
+                job=self.store.get(job_id)
+                if job and job['state'] in ('queued','choosing'):
+                    self.set(job_id,state='paused',message='已暂停，可继续',finished=0)
+
+    def delete_job(self, job_id):
+        with self.process_lock:
+            if self.current == job_id:
+                self.deleting.set();self.cancel()
+            else:
+                self.remove_job(job_id)
+
+    def remove_job(self, job_id):
+        try:self.store.remove(job_id)
+        except OSError as error:self.set(job_id,state='failed',message='无法清理任务缓存，请重试删除',detail=str(error),finished=time.time())
+        else:self.notify(job_id)
 
     def set(self, job_id, **values):
         self.store.update(job_id, **values)
@@ -321,7 +374,7 @@ class Downloader:
             if self.closing.is_set() or not job or job['state'] != 'queued':
                 return
             self.current = job_id
-            self.stop.clear()
+            self.stop.clear();self.pausing.clear();self.deleting.clear()
             self.set(job_id, state='resolving', message='正在准备下载', progress=-1)
         attempts = []
         stage = '解析'
@@ -338,7 +391,7 @@ class Downloader:
                 self.check()
                 if source == 'FxTwitter' and not self.store.settings().get('fallback', False):
                     break
-                self.set(job_id, state='resolving', message='正在解析最高画质 · ' + source, progress=-1)
+                self.set(job_id, state='resolving', message='正在解析可用画质 · ' + source, progress=-1)
                 args = self.base_command(settings) + ['--no-playlist' if is_youtube(job['url']) else '--yes-playlist', '--skip-download', '--dump-single-json']
                 url = job['url']
                 if source == 'X Syndication':
@@ -368,6 +421,14 @@ class Downloader:
             if cover:
                 self.set(job_id, cover=str(cover))
             self.check()
+            options = choices(videos)
+            selection = json.loads(job['selection'])
+            selected = selected_info(videos, selection) if selection else None
+            if selected is None:
+                self.set(job_id, state='choosing', options=json.dumps(options, ensure_ascii=False), selection='{}',
+                         message='请选择画质后开始下载' if not selection else '可用画质已变化，请重新选择', progress=-1, finished=0)
+                return
+            videos = selected
             info_file = folder/'resolved.json'
             info_file.write_text(json.dumps(videos, ensure_ascii=False), encoding='utf-8')
             completed = folder/'completed.txt'
@@ -378,7 +439,7 @@ class Downloader:
                 '--fragment-retries', '3', '--abort-on-unavailable-fragments', '--concurrent-fragments', '3',
                 '--restrict-filenames', '--progress', '--progress-template',
                 'download:XSAVE_PROGRESS:%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s',
-                '--load-info-json', str(info_file), '-o', str(folder/'%(id)s.%(ext)s'),
+                '--load-info-json', str(info_file), '-o', str(folder/'%(id)s.%(format_id)s.%(ext)s'),
                 '--print-to-file', 'after_move:%(filepath)s', str(completed)]
             last = [0.0]
             def progress(line):
@@ -389,9 +450,9 @@ class Downloader:
                     value = min(100, float(match[1])) if match else -1
                     speed = fields[1].strip() if len(fields)>1 else ''
                     self.set(job_id, state='downloading', progress=value,
-                             message=f'正在下载最高画质 · {fields[0].strip()}  {speed}')
+                             message=f'正在下载所选画质 · {fields[0].strip()}  {speed}')
             stage = '下载或合并'
-            self.set(job_id, state='downloading', progress=-1, message='正在下载最高画质')
+            self.set(job_id, state='downloading', progress=-1, message='正在下载所选画质')
             failure = None
             try:
                 self.command(args, progress)
@@ -442,7 +503,7 @@ class Downloader:
                     pass  # Completed media must stay successful if temporary cleanup fails.
         except Cancelled:
             saved = json.loads(self.store.get(job_id)['files'])
-            self.set(job_id, state='cancelled', message='已取消' + (f'，已保留 {len(saved)} 个视频' if saved else ''), progress=-1, finished=time.time())
+            self.set(job_id, state='paused' if self.pausing.is_set() else 'cancelled', message=('已暂停，可继续' if self.pausing.is_set() else '已取消') + (f'，已保留 {len(saved)} 个视频' if saved else ''), progress=-1, finished=0 if self.pausing.is_set() else time.time())
         except Exception as error:
             saved = json.loads(self.store.get(job_id)['files'])
             detail = f'XSave Windows {VERSION}\n{job["url"]}\n阶段：{stage}\n匿名访问，不读取浏览器账号\n\n'
@@ -452,7 +513,10 @@ class Downloader:
             message = friendly_error(error) + (f'（已保留 {len(saved)} 个视频）' if saved else '')
             self.set(job_id, state='failed', message=message, detail=detail, progress=-1, finished=time.time())
         finally:
-            self.current = None
+            with self.process_lock:
+                if self.deleting.is_set():
+                    self.remove_job(job_id)
+                self.current = None
 
     def cover_from_url(self, url, job_id, settings):
         if not safe_thumbnail(url):

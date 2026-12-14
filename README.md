@@ -6,33 +6,38 @@
 
 | 平台 | 当前版本 | 下载 | 源码与使用说明 |
 | --- | --- | --- | --- |
-| Android 10+ | 1.2.0 | [主流手机 ARM64 APK](https://github.com/mwmnvnmwm/XSave/releases/download/android-v1.2.0/XSave-1.2.0-arm64-v8a.apk) · [其他架构及校验文件](https://github.com/mwmnvnmwm/XSave/releases/tag/android-v1.2.0) | [android/](android/README.md) |
-| Windows 10 1809+ / 11 x64 | 1.1.0 | [免安装 ZIP](https://github.com/mwmnvnmwm/XSave/releases/download/v1.1.0/XSave-Windows-1.1.0-x64.zip) | 本页下方；桌面源码位于仓库根目录 |
+| Android 10+ | 1.3.0 | [主流手机 ARM64 APK](https://github.com/mwmnvnmwm/XSave/releases/download/android-v1.3.0/XSave-1.3.0-arm64-v8a.apk) · [其他架构及校验文件](https://github.com/mwmnvnmwm/XSave/releases/tag/android-v1.3.0) | [android/](android/README.md) |
+| Windows 10 1809+ / 11 x64 | 1.2.0 | [免安装 ZIP](https://github.com/mwmnvnmwm/XSave/releases/download/v1.2.0/XSave-Windows-1.2.0-x64.zip) | 本页下方；桌面源码位于仓库根目录 |
 
-Android 使用方式：在 X 或 YouTube 中点“分享” → XSave，默认自动下载到相册 `Movies/XSave`。已有官方版本直接覆盖安装以保留历史；不要先卸载。备用解析默认关闭，可在应用首页启用。
+Android 使用方式：在 X 或 YouTube 中点“分享” → XSave，先解析并选择画质，确认后下载到相册 `Movies/XSave`。已有官方版本直接覆盖安装以保留历史；不要先卸载。备用解析默认关闭，可在应用首页启用。
 
 ## Windows 版
 
-普通使用者请从 Releases 下载 `XSave-Windows-1.1.0-x64.zip`；GitHub 自动生成的 Source code 压缩包是源码，不是可运行程序。
+普通使用者请从 Releases 下载 `XSave-Windows-1.2.0-x64.zip`；GitHub 自动生成的 Source code 压缩包是源码，不是可运行程序。
 
 ![XSave 桌面界面](docs/desktop.png)
+
+![画质选择界面（示例数据）](docs/quality.png)
 
 ## 使用
 
 1. 解压整个发行 ZIP 到一个固定文件夹，再双击 `XSave.exe`。不要直接在压缩包内运行，也不要单独移动 EXE；`_internal` 内含运行库和下载工具。
-2. 从 X 或 YouTube 复制视频链接，点“粘贴链接” → “下载最高画质”。也支持含链接的分享文字、拖入链接及 Ctrl+Enter。
+2. 从 X 或 YouTube 复制视频链接，点“粘贴链接” → “解析并选择画质” → 选择 → “下载所选画质”。也支持含链接的分享文字、拖入链接及 Ctrl+Enter。
 3. 默认保存到当前用户的 `Videos\XSave`。可在“设置”里修改目录和代理。
 4. 部分推文的匿名接口不返回视频时，在“设置”勾选“X 解析失败时使用 FxTwitter”，点“保存设置”，再重试失败任务。
 
-下载过程中关闭窗口会继续留在系统托盘；双击托盘图标重新打开，在托盘菜单点“退出”可停止任务。退出后的未完成任务需要手动重试。没有活动任务时关闭窗口即退出。
+下载过程中关闭窗口会继续留在系统托盘；双击托盘图标重新打开，在托盘菜单点“退出”可停止任务。退出后的未完成任务需要手动继续或重试。暂停保留缓存，继续时尝试断点续传；服务器不支持续传或链接失效时可能需要重新下载。删除任务会删除记录、封面和未完成缓存，已保存的视频保留。没有活动任务时关闭窗口即退出。
 
 ## 功能
+
+- 下载前必须确认画质：列出分辨率、帧率、编码、容器、码率和可获取的估算大小；音频流会自动合并，不把音频单独列成视频画质。
+- 多视频逐个选择；“稍后选择”保留任务，重启后可继续。确认时重新解析，所选格式消失则要求重选，不会静默换成其他画质。
 
 - YouTube 单视频与 Shorts 下载；分享链接包含播放列表时仅下载当前视频。Windows 内置 Deno，Android 内置 QuickJS，无需另外安装运行组件。
 - YouTube 高清视频通常需要合并分离的音视频流，自动使用 FFmpeg 无损合并；按源编码保存为 MP4 或 MKV，播放器需要支持对应编码。
 
-- 自动选择当前可用的最高画质，按分辨率、帧率、码率排序，不重新压缩；同时考虑 MP4 与 HLS，保留可用音轨，同一推文的多个视频全部处理。
-- 下载队列、进度、取消、失败重试、可复制的错误详情。
+- 列出当前接口返回的全部可下载视频格式，按分辨率、帧率、码率排序，默认选中最高画质，不重新压缩；同时考虑 MP4 与 HLS，保留可用音轨，同一推文的多个视频全部处理。
+- 下载队列、进度、暂停、继续、删除、取消、失败重试、可复制的错误详情。
 - 解析后显示封面；封面网络请求失败时，完成下载后尝试本地截帧。
 - 本地 SQLite 历史，标题 / 作者 / 视频编号搜索，状态筛选，分页加载，播放视频与打开文件夹。
 - 完整文件先写入保存目录内的临时文件，再发布；不会覆盖不同内容的同名文件。部分任务失败时保留已完成视频。

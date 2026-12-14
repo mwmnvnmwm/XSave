@@ -117,7 +117,7 @@ class CoreTests(unittest.TestCase):
                 self.commands.append(args)
                 if '--dump-single-json' in args:
                     if args[-1].startswith('xsave-fx:'):
-                        return json.dumps({'entries':[{'id':'1','title':'sample','formats':[{'url':'https://video.twimg.com/a.mp4'}]}]})
+                        return json.dumps({'entries':[{'id':'1','title':'sample','formats':[{'format_id':'v1','url':'https://video.twimg.com/a.mp4'}]}]})
                     raise RuntimeError('No video could be found in this tweet')
                 info=json.loads(Path(args[args.index('--load-info-json')+1]).read_text(encoding='utf-8'))
                 assert isinstance(info,list) and info[0]['id']=='1'
@@ -133,6 +133,8 @@ class CoreTests(unittest.TestCase):
             job,_=store.add('https://x.com/i/status/123456789',root/'out');dl.run(job)
             self.assertEqual(store.get(job)['state'],'failed');self.assertEqual(len(dl.commands),2)
             store.save_settings({'fallback':True});store.update(job,state='queued');dl.run(job)
+            self.assertEqual(store.get(job)['state'],'choosing')
+            store.choose(job,{'1':'v1'});dl.run(job)
             result=store.get(job);self.assertEqual(result['state'],'done');self.assertEqual(result['source'],'FxTwitter')
             files=json.loads(result['files']);self.assertEqual(files[0]['quality'],'1920 × 1080')
             self.assertTrue(Path(files[0]['path']).exists());self.assertIn('--abort-on-unavailable-fragments',dl.commands[-1])
@@ -164,7 +166,7 @@ class CoreTests(unittest.TestCase):
         class Partial(Downloader):
             def command(self,args,on_line=None,timeout=0):
                 if '--dump-single-json' in args:
-                    return json.dumps({'entries':[{'id':str(i),'formats':[{'url':'https://video.twimg.com/a.mp4'}]} for i in (1,2)]})
+                    return json.dumps({'entries':[{'id':str(i),'formats':[{'format_id':'v1','url':'https://video.twimg.com/a.mp4'}]} for i in (1,2)]})
                 folder=Path(args[args.index('-o')+1]).parent;video=folder/'1.mp4';video.write_bytes(b'complete')
                 Path(args[args.index('--print-to-file')+2]).write_text(str(video),encoding='utf-8')
                 (folder/'2.mp4.part').write_bytes(b'incomplete')
@@ -172,7 +174,8 @@ class CoreTests(unittest.TestCase):
             def cover_from_video(self,*_):return None
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp);store=Store(root/'data');job,_=store.add('https://x.com/i/status/123456789',root/'out')
-            Partial(store).run(job);result=store.get(job)
+            dl=Partial(store);dl.run(job)
+            self.assertEqual(store.get(job)['state'],'choosing');store.choose(job,{'1':'v1','2':'v1'});dl.run(job);result=store.get(job)
             self.assertEqual(result['state'],'failed');self.assertEqual(len(json.loads(result['files'])),1)
             self.assertEqual(len(list((root/'out').iterdir())),1);store.close()
 

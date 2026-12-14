@@ -1,8 +1,17 @@
-# XSave 1.2.0 · 安卓 X / YouTube 视频下载
+# XSave 1.3.0 · 安卓 X / YouTube 视频下载
 
-[下载 Android 1.2.0](https://github.com/mwmnvnmwm/XSave/releases/tag/android-v1.2.0) · [直接下载主流手机 APK](https://github.com/mwmnvnmwm/XSave/releases/download/android-v1.2.0/XSave-1.2.0-arm64-v8a.apk)
+[下载 Android 1.3.0](https://github.com/mwmnvnmwm/XSave/releases/tag/android-v1.3.0) · [直接下载主流手机 APK](https://github.com/mwmnvnmwm/XSave/releases/download/android-v1.3.0/XSave-1.3.0-arm64-v8a.apk)
 
-Android 10+ 的个人视频下载应用。支持 X 推文与 YouTube 单视频（含 Shorts）分享；自动下载该推文的全部视频或分享的单个 YouTube 视频，选择可用最高画质，保存到相册的 `Movies/XSave`。
+Android 10+ 的个人视频下载应用。支持 X 推文与 YouTube 单视频（含 Shorts）分享；解析该推文的全部视频或分享的单个 YouTube 视频，逐个选择画质并确认后下载，保存到相册的 `Movies/XSave`。
+
+## 1.3.0 画质选择与任务管理
+
+- 先解析、列出全部可用画质，确认后下载。显示分辨率、帧率、编码、容器、码率与估算大小，默认选中最高画质。
+- 同一推文中的每个视频分别选择；音轨自动合并。列表不包含纯音频、缩略图或 DRM 格式。
+- 关闭窗口或点“稍后选择”会保留待选任务，不会开始下载；重启后仍可继续。
+- 确认时重新解析，所选格式消失则要求重新选择；不自动改为最高或最低画质。
+- 新增暂停、继续和删除。暂停保留临时数据；继续时尝试断点续传，是否从原位置继续取决于源站。删除任务只清理记录、封面和未完成缓存，已保存的视频保留。
+- 版本 1.3.0 / versionCode 5，沿用原签名。
 
 ## 1.2.0 YouTube 支持
 
@@ -31,11 +40,11 @@ Android 10+ 的个人视频下载应用。支持 X 推文与 YouTube 单视频�
 
 ## 安装与使用
 
-1. 将 `XSave-1.2.0-arm64-v8a.apk` 传到安卓手机并覆盖安装。系统提示时，为打开 APK 的文件管理器允许“安装未知应用”。
+1. 将 `XSave-1.3.0-arm64-v8a.apk` 传到安卓手机并覆盖安装。系统提示时，为打开 APK 的文件管理器允许“安装未知应用”。
 2. 在 X 或 YouTube 中点“分享” → “分享到其他应用” → “XSave · 视频下载”。
-3. 默认立即进入下载队列。可以离开应用；通知栏和应用首页均显示进度。
+3. 默认开始解析，列出可用画质；选好后点“下载所选画质”才进入下载队列。可以离开应用；通知栏和应用首页均显示进度。
 4. 下载完成后从相册的 XSave 文件夹查看，或点记录里的“查看视频”。
-5. 也可手动粘贴完整 X / YouTube 视频链接。关闭“分享后自动下载”后，分享只填入链接，需手动点下载。
+5. 也可手动粘贴完整 X / YouTube 视频链接。关闭“分享后自动解析”后，分享只填入链接，需手动点“解析并选择画质”。
 
 主安装包适用于主流 64 位 ARM 手机。旧 32 位 ARM 手机使用 armeabi-v7a 版本；x86_64 版本用于兼容的模拟器。
 
@@ -108,7 +117,7 @@ tests/verify_media.py 检查实际样例 MP4 的容器结构、分辨率与音�
 ## 功能回归测试
 
 feature-check 是独立包名 app.xsave.featurecheck 的测试程序，与正式应用共享代码和资源，仅用于现有 API 28 模拟器验证界面、SQLite 与封面截帧；正式 APK 仍要求 API 29 / Android 10。
-已验证 10 项 instrumentation 测试：旧记录迁移重启、135 条记录与分页、筛选和字面搜索、任务中断恢复、播放列表元数据与封面 URL 校验、视频截帧缓存、历史页面搜索导航、备用开关和 Android Python 插件加载、下载元数据数组转换、YouTube 分享与封面验证。
+已验证 12 项 instrumentation 测试：旧记录迁移重启、135 条记录与分页、筛选和字面搜索、任务中断恢复、播放列表元数据与封面 URL 校验、视频截帧缓存、历史页面搜索导航、备用开关和 Android Python 插件加载、下载元数据数组转换、YouTube 分享与封面验证、画质选择与待选任务恢复。
 另有显式联网测试 NetworkTest：通过开发者提供的代理，运行实际 Android 引擎、FxTwitter 解析插件、元数据转换和下载策略，检查失败推文下载后的 480 × 854 分辨率、音轨、完成记录和本地封面。该测试已通过。
 它不验证 Android 10+ 的完整下载服务及 MediaStore 发布链路。
 

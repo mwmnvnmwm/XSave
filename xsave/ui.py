@@ -11,7 +11,7 @@ from PySide6.QtGui import QIcon, QPixmap, QDesktopServices, QKeySequence, QShort
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QFrame, QLabel, QPushButton,
     QVBoxLayout, QHBoxLayout, QStackedWidget, QPlainTextEdit, QLineEdit, QCheckBox, QComboBox,
     QFileDialog, QMessageBox, QDialog, QDialogButtonBox, QProgressBar, QScrollArea,
-    QSystemTrayIcon, QMenu, QInputDialog)
+    QSystemTrayIcon, QMenu, QInputDialog, QListWidget)
 
 from . import VERSION
 from .core import Store, Downloader, ACTIVE, RESOURCE_ROOT, parse_video, proxy_value, video_id
@@ -127,6 +127,10 @@ class JobCard(QFrame):
         for key,title,callback in [
             ('play','播放视频',lambda:window.open_video(self.job_id)),
             ('folder','打开文件夹',lambda:window.open_folder(self.job_id)),
+            ('pause','暂停',lambda:window.pause(self.job_id)),
+            ('resume','继续',lambda:window.resume(self.job_id)),
+            ('delete','删除',lambda:window.delete_job(self.job_id)),
+            ('quality','选择画质',lambda:window.choose_quality(self.job_id)),
             ('retry','重试',lambda:window.retry(self.job_id)),
             ('cancel','取消',lambda:window.cancel(self.job_id)),
             ('detail','失败详情',lambda:window.details(self.job_id)),
@@ -147,8 +151,11 @@ class JobCard(QFrame):
         else:self.progress.setRange(0,100);self.progress.setValue(int(job['progress']))
         files=json.loads(job['files'])
         self.buttons['play'].setVisible(bool(files));self.buttons['folder'].setVisible(bool(files))
-        self.buttons['retry'].setVisible(not active and job['state']!='done')
-        self.buttons['cancel'].setVisible(active);self.buttons['detail'].setVisible(bool(job['detail']))
+        self.buttons['pause'].setVisible(active)
+        self.buttons['resume'].setVisible(job['state']=='paused')
+        self.buttons['quality'].setVisible(job['state']=='choosing')
+        self.buttons['retry'].setVisible(not active and job['state'] not in ('done','choosing','paused'))
+        self.buttons['cancel'].setVisible(active or job['state']=='choosing');self.buttons['detail'].setVisible(bool(job['detail']))
         if job['cover'] and job['cover']!=self.cover_path:
             pixmap=QPixmap(job['cover'])
             if not pixmap.isNull():
@@ -183,6 +190,7 @@ class JobList(QWidget):
 class MainWindow(QMainWindow):
     def __init__(self,store,start_worker=True):
         super().__init__();self.store=store;self.worker=QueueWorker(store);self.history_limit=30;self.exiting=False
+        self.auto_prompt=start_worker;self.prompted=set();self.quality_dialog_open=False
         self.setWindowTitle('XSave · X / YouTube 视频下载');self.setWindowIcon(app_icon());self.resize(1120,830);self.setMinimumSize(930,690)
         self.setAcceptDrops(True)
         central=QWidget();central.setObjectName('main');self.setCentralWidget(central)
@@ -220,12 +228,12 @@ class MainWindow(QMainWindow):
         return page,layout
 
     def download_page(self):
-        page,layout=self.page_base('把喜欢的瞬间，留在本地。','从 X 或 YouTube 链接开始，自动选择可用的最高画质。')
+        page,layout=self.page_base('把喜欢的瞬间，留在本地。','从 X 或 YouTube 链接开始，解析全部可用画质，选好后再下载。')
         card=QFrame();card.setObjectName('card');box=QVBoxLayout(card);box.setContentsMargins(20,18,20,18);box.setSpacing(12)
-        row=QHBoxLayout();row.addWidget(label('添加视频','section'));row.addStretch();row.addWidget(label('最高画质 · 保留音轨','badge'));box.addLayout(row)
+        row=QHBoxLayout();row.addWidget(label('添加视频','section'));row.addStretch();row.addWidget(label('自选画质 · 保留音轨','badge'));box.addLayout(row)
         self.input=QPlainTextEdit();self.input.setObjectName('tweetInput');self.input.setPlaceholderText('粘贴 X / YouTube 视频链接，或将浏览器中的链接拖到这里…');self.input.setFixedHeight(80);box.addWidget(self.input)
         row=QHBoxLayout();row.addWidget(button('粘贴链接',self.paste));row.addStretch();row.addWidget(label('Ctrl + Enter 快速开始','hint'))
-        self.download_button=button('下载最高画质  ↓',self.enqueue,'primary');self.download_button.setMinimumWidth(180);row.addWidget(self.download_button);box.addLayout(row)
+        self.download_button=button('解析并选择画质  ↓',self.enqueue,'primary');self.download_button.setMinimumWidth(180);row.addWidget(self.download_button);box.addLayout(row)
         layout.addWidget(card)
         self.save_hint=label('','hint');self.save_hint.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse);layout.addWidget(self.save_hint)
         row=QHBoxLayout();row.addWidget(label('最近任务','section'));row.addStretch();row.addWidget(button('查看全部历史 →',lambda:self.show_page(1),'link'));layout.addLayout(row)
@@ -311,6 +319,19 @@ class MainWindow(QMainWindow):
         self.store.update(job_id,state='queued',message='等待重试',detail='',progress=-1,finished=0)
         self.worker.wake.set();self.refresh()
 
+    def pause(self,job_id):
+        self.worker.downloader.pause_job(job_id);self.refresh()
+
+    def resume(self,job_id):
+        self.prompted.discard(job_id)
+        if self.store.resume(job_id):self.worker.wake.set()
+        self.refresh()
+
+    def delete_job(self,job_id):
+        answer=QMessageBox.question(self,'删除任务','删除此任务的记录和未完成缓存？已保存的视频会保留。',QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No,QMessageBox.StandardButton.No)
+        if answer==QMessageBox.StandardButton.Yes:
+            self.worker.downloader.delete_job(job_id);self.prompted.discard(job_id);self.refresh()
+
     def cancel(self,job_id):
         self.worker.downloader.cancel_job(job_id);self.refresh()
 
@@ -322,6 +343,35 @@ class MainWindow(QMainWindow):
         if self.pages.currentIndex()==1:
             rows,total=self.store.list(self.search.text().strip(),self.filter.currentData(),self.history_limit)
             self.history.refresh(rows,True);self.history_count.setText(f'共 {total} 条记录 · 已显示 {len(rows)} 条');self.more.setVisible(len(rows)<total)
+
+        if self.auto_prompt and self.isVisible() and not self.quality_dialog_open:
+            pending,_=self.store.list(status='choosing')
+            for job in pending:
+                if job['id'] not in self.prompted:
+                    self.prompted.add(job['id']);QTimer.singleShot(0,lambda key=job['id']:self.choose_quality(key));break
+
+    def choose_quality(self, job_id):
+        job=self.store.get(job_id)
+        if not job or job['state']!='choosing' or self.quality_dialog_open:return
+        self.prompted.add(job_id);self.quality_dialog_open=True
+        dialog=QDialog(self);dialog.setWindowTitle('选择下载画质');dialog.resize(860,560)
+        layout=QVBoxLayout(dialog);layout.addWidget(label('所有可用视频画质 · 默认选中最高画质　大小为估算，音轨会自动合并',wrap=True))
+        scroll=QScrollArea();scroll.setWidgetResizable(True);content=QWidget();groups_layout=QVBoxLayout(content);scroll.setWidget(content);layout.addWidget(scroll)
+        groups=json.loads(job['options']);selectors=[]
+        for group in groups:
+            groups_layout.addWidget(label(group['title'],wrap=True))
+            variants=QListWidget();variants.setObjectName('qualityVariants')
+            for option in group['formats']:variants.addItem(option['label'])
+            variants.setCurrentRow(0);variants.setMinimumHeight(180);groups_layout.addWidget(variants);selectors.append(variants)
+        controls=QHBoxLayout();controls.addWidget(button('稍后选择',dialog.reject));controls.addStretch()
+        def confirm():
+            selection={g['id']:g['formats'][widget.currentRow()]['id'] for g,widget in zip(groups,selectors)}
+            if self.store.choose(job_id,selection):self.worker.wake.set()
+            dialog.accept()
+        controls.addWidget(button('下载所选画质',confirm,'primary'));layout.addLayout(controls)
+        try:dialog.exec()
+        finally:self.quality_dialog_open=False
+        self.refresh()
 
     def reset_history(self,*_):self.history_limit=30;self.refresh()
     def load_more(self):self.history_limit+=30;self.refresh()
@@ -355,7 +405,9 @@ class MainWindow(QMainWindow):
         QMessageBox.information(self,'关于 XSave',f'XSave Windows {VERSION}\n\n粘贴 X / YouTube 视频链接，保存可用的最高画质，不重新压缩。\n封面、设置和历史记录保存在本机。\n\n无广告、统计或自建后端。X 的可选备用解析使用 FxTwitter。当前不导入登录凭据，不支持私密推文及直播。\n\n开源组件：PySide6 / Qt、yt-dlp、FFmpeg、Python、PyInstaller、Deno。应用为 GPL-3.0，源码及各组件许可随交付包提供。\n\n请仅保存你有权下载的内容。')
 
     def on_completed(self,job_id):
+        self.prompted.discard(job_id)
         self.refresh();job=self.store.get(job_id)
+        if not job:return
         if not self.isVisible() and self.tray.isVisible():
             self.tray.showMessage('XSave',job['message'],QSystemTrayIcon.MessageIcon.Information,5000)
 
@@ -365,7 +417,8 @@ class MainWindow(QMainWindow):
         self.exiting=True;self.close();self.exiting=False
 
     def closeEvent(self,event):
-        _,active=self.store.list(status='active')
+        tasks,_=self.store.list(status='active')
+        active=any(job['state'] in ACTIVE for job in tasks)
         if active and not self.exiting and self.tray.isVisible():
             self.hide();self.tray.showMessage('XSave 正在后台下载','双击托盘图标可重新打开窗口；在托盘菜单选择“退出”可停止任务。',QSystemTrayIcon.MessageIcon.Information,3500);event.ignore();return
         if active:

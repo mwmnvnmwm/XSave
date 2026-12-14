@@ -6,9 +6,9 @@ import tempfile
 import unittest
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QDialog, QListWidget, QPushButton
 from xsave.core import Store
 from xsave.ui import MainWindow,STYLE
 
@@ -16,6 +16,36 @@ app=QApplication.instance() or QApplication([]);app.setStyle('Fusion');app.setSt
 
 
 class UiTests(unittest.TestCase):
+    def test_pause_continue_and_delete_task_buttons(self):
+        job,_=self.store.add('https://x.com/i/status/123456789',self.root/'videos');self.window.refresh()
+        self.window.recent.cards[job].buttons['pause'].click()
+        self.assertEqual(self.store.get(job)['state'],'paused')
+        self.window.recent.cards[job].buttons['resume'].click()
+        self.assertEqual(self.store.get(job)['state'],'queued')
+        from unittest.mock import patch
+        from PySide6.QtWidgets import QMessageBox
+        with patch.object(QMessageBox,'question',return_value=QMessageBox.StandardButton.Yes):
+            self.window.recent.cards[job].buttons['delete'].click()
+        self.assertIsNone(self.store.get(job))
+
+    def test_quality_dialog_waits_and_confirms_chosen_row(self):
+        job,_=self.store.add('https://x.com/i/status/123456789',self.root/'videos')
+        groups=[{'id':'v','title':'Fixture','formats':[{'id':'high','label':'1920 × 1080'},{'id':'low','label':'640 × 360'}]}]
+        self.store.update(job,state='choosing',options=json.dumps(groups))
+        def dismiss():
+            dialog=self.window.findChild(QDialog);dialog.reject()
+        QTimer.singleShot(50,dismiss);self.window.choose_quality(job)
+        self.assertEqual(self.store.get(job)['state'],'choosing')
+        def choose():
+            dialog=self.window.findChild(QDialog)
+            # Closed dialogs may remain as QObject children, select the visible one.
+            dialog=next(d for d in self.window.findChildren(QDialog) if d.isVisible())
+            dialog.findChild(QListWidget).setCurrentRow(1)
+            next(b for b in dialog.findChildren(QPushButton) if b.text()=='下载所选画质').click()
+        QTimer.singleShot(50,choose);self.window.choose_quality(job)
+        self.assertEqual(self.store.get(job)['state'],'queued')
+        self.assertEqual(json.loads(self.store.get(job)['selection']),{'v':'low'})
+
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.root=Path(self.temp.name)
         self.store=Store(self.root/'data');self.store.save_settings({'output_dir':str(self.root/'videos')})

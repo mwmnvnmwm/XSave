@@ -17,6 +17,7 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--data-dir',type=Path)
     parser.add_argument('--smoke-test',action='store_true')
+    parser.add_argument('--test-quality',choices=('highest','lowest'),default='highest')
     parser.add_argument('--integration-test',metavar='VIDEO_URL')
     args=parser.parse_args()
     if (args.smoke_test or args.integration_test) and not args.data_dir:
@@ -34,7 +35,7 @@ def main():
         QMessageBox.critical(None,'XSave 遇到错误',str(value)+'\n\n详情已保存在应用数据目录的 last-error.log。')
     sys.excepthook=exception_handler
     store=Store(root);store.recover()
-    window=MainWindow(store,start_worker=not args.smoke_test);window.show()
+    window=MainWindow(store,start_worker=not args.smoke_test);window.auto_prompt=not bool(args.integration_test or args.smoke_test);window.show()
     if args.smoke_test:
         def smoke():
             window.grab().save(str(root/'smoke-screen.png'))
@@ -48,6 +49,9 @@ def main():
         poll=QTimer(window)
         def finish_test():
             job=store.get(job_id)
+            if job['state']=='choosing':
+                groups=json.loads(job['options']);index=0 if args.test_quality=='highest' else -1
+                store.choose(job_id,{g['id']:g['formats'][index]['id'] for g in groups});window.worker.wake.set();return
             if job['state'] in ACTIVE:return
             poll.stop()
             (root/'integration-result.json').write_text(json.dumps(job,ensure_ascii=False,indent=2),encoding='utf-8')

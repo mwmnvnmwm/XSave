@@ -18,6 +18,9 @@ downloader=Downloader(store,resources=args.resources)
 for url in urls:
     job,_=store.add(url,args.root/'videos')
     downloader.run(job);result=store.get(job)
+    if result['state']=='choosing':
+        store.choose(job,{g['id']:g['formats'][0]['id'] for g in json.loads(result['options'])})
+        downloader.run(job);result=store.get(job)
     print(result['state'],result['message'],'via',result['source'],flush=True)
     if result['state']!='done':print(result['detail'],flush=True);raise SystemExit(1)
     file=Path(json.loads(result['files'])[0]['path'])

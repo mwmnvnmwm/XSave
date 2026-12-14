@@ -22,6 +22,10 @@ final class Covers {
     private static final LruCache<String,Bitmap> memory=new LruCache<String,Bitmap>(4*1024*1024){
         @Override protected int sizeOf(String k,Bitmap b){return b.getAllocationByteCount();}
     };
+    private static final Set<String> deleted=ConcurrentHashMap.newKeySet();
+    static synchronized void remove(Context c,String id) throws IOException {
+        deleted.add(id);memory.remove(id);java.nio.file.Files.deleteIfExists(file(c,id).toPath());
+    }
     static File file(Context c,String id){
         if(!id.matches("[A-Za-z0-9-]+"))throw new IllegalArgumentException("Invalid job ID");
         return new File(new File(c.getFilesDir(),"covers"),id+".jpg");
@@ -32,7 +36,7 @@ final class Covers {
         String uri=job.uris.isEmpty()?"":job.uris.get(0);
         String attempt=job.id+"|"+job.thumbnail+"|"+uri;
         File file=file(app,job.id);
-        if(file.isFile() || !working.add(job.id))return;
+        if(deleted.contains(job.id) || file.isFile() || !working.add(job.id))return;
         if(!tried.add(attempt)){working.remove(job.id);return;}
         String id=job.id,remote=job.thumbnail;
         IO.execute(()->{
@@ -114,6 +118,7 @@ final class Covers {
         return null;
     }
     private static synchronized void persist(Context c,String id,Bitmap source) throws IOException{
+        if(deleted.contains(id))return;
         File output=file(c,id);
         if(output.isFile())return;
         File parent=output.getParentFile();

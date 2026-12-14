@@ -23,6 +23,8 @@ public final class MainActivity extends Activity {
     private static final int INK=0xFF182E27, GREEN=0xFF166B50, MUTED=0xFF68766F, BG=0xFFF5F5EF;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private EditText input;
+    private AlertDialog qualityDialog;
+    private final java.util.Set<String> prompted=new java.util.HashSet<>();
     private LinearLayout history;
     private String rendered="";
     private boolean historyMode=false;
@@ -84,11 +86,11 @@ public final class MainActivity extends Activity {
         historyLink.setOnClickListener(v->showHistory());nav.addView(historyLink);page.addView(nav);
         TextView eyebrow=text("随手收藏  /  原画质保存",12,MUTED,false); margin(page,eyebrow,7,26);
         TextView hero=text("看到喜欢的，\n分享就存好。",32,INK,true); hero.setLineSpacing(dp(4),1); page.addView(hero);
-        TextView desc=text("从 X 或 YouTube 分享视频到 XSave，自动保存可用的最高画质视频。",15,MUTED,false);
+        TextView desc=text("从 X 或 YouTube 分享视频到 XSave，先解析画质，选择后再保存视频。",15,MUTED,false);
         desc.setLineSpacing(dp(4),1); margin(page,desc,13,20);
 
         LinearLayout entry=card(); page.addView(entry);
-        TextView pill=text("●  最高画质 · 保留原始音轨",12,GREEN,true); entry.addView(pill);
+        TextView pill=text("●  自选画质 · 保留原始音轨",12,GREEN,true); entry.addView(pill);
         input=new EditText(this); input.setId(R.id.tweet_input); input.setHint("也可以在这里粘贴 X / YouTube 视频链接");
         input.setText(draft); input.setTextColor(INK); input.setTextSize(15); input.setSingleLine(false); input.setMaxLines(3);
         input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);
@@ -101,15 +103,15 @@ public final class MainActivity extends Activity {
             if(cm.hasPrimaryClip() && cm.getPrimaryClip()!=null) input.setText(cm.getPrimaryClip().getItemAt(0).coerceToText(this));
             else toast("剪贴板没有内容");
         });
-        Button download=button("下载最高画质   ↓",true);
+        Button download=button("解析并选择画质   ↓",true);
         LinearLayout.LayoutParams dl=new LinearLayout.LayoutParams(0,dp(50),1); dl.leftMargin=dp(10); controls.addView(download,dl);
         download.setOnClickListener(v->enqueue(input.getText().toString(),null));
         entry.addView(controls);
 
         LinearLayout settings=row(); settings.setGravity(Gravity.CENTER_VERTICAL);
-        TextView auto=text("分享后自动下载",14,INK,true);
+        TextView auto=text("分享后自动解析",14,INK,true);
         settings.addView(auto,new LinearLayout.LayoutParams(0,dp(54),1)); auto.setGravity(Gravity.CENTER_VERTICAL);
-        Switch toggle=new Switch(this); toggle.setContentDescription("分享后自动下载");
+        Switch toggle=new Switch(this); toggle.setContentDescription("分享后自动解析");
         toggle.setChecked(getPreferences(0).getBoolean("auto",true));
         toggle.setOnCheckedChangeListener((button,checked)->getPreferences(0).edit().putBoolean("auto",checked).apply());
         settings.addView(toggle); margin(page,settings,8,4);
@@ -137,7 +139,7 @@ public final class MainActivity extends Activity {
         TextView note=text("平台接口变化导致下载失败时，可更新引擎后重试。\n请确保手机网络能够访问对应视频平台。",12,MUTED,false);
         note.setLineSpacing(dp(3),1); page.addView(note);
         TextView about=text("使用说明与开源信息",12,GREEN,true); about.setPadding(0,dp(18),0,dp(12));
-        about.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("XSave 1.2.0")
+        about.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("XSave 1.3.0")
             .setMessage("使用方法\n在 X 或 YouTube 中点分享 → 更多应用 → XSave。也支持 Shorts 短视频链接。\n\n同一推文的多个视频会全部下载。YouTube 仅下载分享的单个视频，不下载整个播放列表。画质按分辨率、帧率、码率选择，不重新压缩。\n\n支持 Android 10 及以上。当前不导入登录凭据，不支持私密推文和直播。\n\n默认直接连接对应视频平台。开启备用解析后，X 解析失败时会向 api.fxtwitter.com 发送推文编号，对方可见请求 IP；视频仍从 X 的 CDN 下载。可在首页随时关闭，关闭后不发起新的备用解析请求。第三方服务可能暂时不可用或缺少部分格式，最高画质以实际返回的格式为准。\n\n无自建服务器、广告或统计。更新引擎时连接 GitHub。请仅保存你有权下载的内容。\n\n开源组件：yt-dlp、youtubedl-android、FFmpeg。应用源码与许可证随安装包提供，详见项目 THIRD_PARTY.md。")
             .setPositiveButton("知道了",null).show());
         page.addView(about);
@@ -159,12 +161,12 @@ public final class MainActivity extends Activity {
     private void enqueue(String text,String retry) {
         String url=DownloadService.UPDATE.equals(text)?text:ShareParser.parse(text);
         if(url==null) { toast("请分享或粘贴 X / YouTube 的完整视频链接"); return; }
-        if(Jobs.hasActive(this,url)){toast("这条任务已在下载队列中");return;}
+        if(retry==null && Jobs.hasActive(this,url)){toast("这条任务已在下载队列中");return;}
         Intent service=new Intent(this,DownloadService.class).putExtra("url",url);
         if(retry!=null) service.putExtra("retry",retry);
         try {
             startForegroundService(service);
-            toast(DownloadService.UPDATE.equals(url)?"已开始检查引擎更新":"已加入下载队列");
+            toast(DownloadService.UPDATE.equals(url)?"已开始检查引擎更新":retry==null?"正在解析可用画质":"已加入下载队列");
             if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED
                 && !getPreferences(0).getBoolean("notificationAsked",false)) {
                 getPreferences(0).edit().putBoolean("notificationAsked",true).apply();
@@ -224,6 +226,7 @@ public final class MainActivity extends Activity {
             key.append(j.json());
             if(!DownloadService.UPDATE.equals(j.url))key.append(Covers.file(this,j.id).lastModified());
         }
+        maybeChoose(jobs);
         if(key.toString().equals(rendered) && history.getChildCount()>0)return;
         rendered=key.toString();history.removeAllViews();
         if(historyMode){
@@ -268,8 +271,16 @@ public final class MainActivity extends Activity {
                 progress.setIndeterminate(job.progress<0);progress.setProgress(Math.max(0,job.progress));margin(c,progress,4,6);
             }
             LinearLayout actions=row();
-            if(job.active())addAction(actions,"取消",()->startService(new Intent(this,DownloadService.class).putExtra("cancel",job.id)));
+            if(job.active())addAction(actions,"暂停",()->controlTask(job,"pause"));
+            else if(job.state.equals("paused"))addAction(actions,"继续",()->{prompted.remove(job.id);enqueue(job.url,job.id);});
+            else if(job.state.equals("choosing")){
+                addAction(actions,"选择画质",()->chooseQuality(job.id));
+                addAction(actions,"取消",()->{Jobs.Job current=Jobs.find(this,job.id);if(current!=null && current.state.equals("choosing")){current.state="cancelled";current.message="已取消";current.finished=System.currentTimeMillis();Jobs.save(this,current);renderJobs();}});
+            }
             else if(!job.state.equals("done"))addAction(actions,"重试",()->enqueue(job.url,job.id));
+            addAction(actions,"删除",()->new AlertDialog.Builder(this).setTitle("删除任务")
+                .setMessage("删除此任务的记录和未完成缓存？已保存的视频会保留。")
+                .setNegativeButton("保留",null).setPositiveButton("删除",(d,w)->controlTask(job,"delete")).show());
             if(!job.uris.isEmpty())addAction(actions,"查看视频",()->openVideos(job));
             if(!update)addAction(actions,"原链接",()->{
                 // Prefer a web browser to avoid sending this link back to our own share activity.
@@ -277,7 +288,7 @@ public final class MainActivity extends Activity {
                 Intent browser=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_BROWSER);
                 web.setSelector(browser);
                 try{startActivity(web);}catch(Exception e){
-                    getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("视频链接",job.url));toast("已复制原链接链接");
+                    getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("视频链接",job.url));toast("已复制原链接");
                 }
             });
             c.addView(actions);
@@ -291,6 +302,55 @@ public final class MainActivity extends Activity {
             }
         }
     }
+    private void controlTask(Jobs.Job job,String action){
+        try{
+            Jobs.Job current=Jobs.find(this,job.id);if(current==null)return;
+            if(current.active() && DownloadService.alive)startService(new Intent(this,DownloadService.class).putExtra(action,job.id));
+            else if(action.equals("delete")){Jobs.delete(this,job.id);prompted.remove(job.id);renderJobs();}
+            else {current.state="paused";current.message="已暂停，可继续";current.finished=0;Jobs.save(this,current);renderJobs();}
+        }catch(Exception e){toast("操作失败，请稍后重试");}
+    }
+    private void maybeChoose(List<Jobs.Job> jobs){
+        if(qualityDialog!=null || isFinishing())return;
+        for(Jobs.Job job:jobs)if(job.state.equals("choosing") && prompted.add(job.id)){
+            handler.post(()->chooseQuality(job.id));break;
+        }
+    }
+    private void chooseQuality(String id){
+        Jobs.Job job=Jobs.find(this,id);
+        if(job==null || !job.state.equals("choosing") || qualityDialog!=null || isFinishing())return;
+        prompted.add(id);
+        try{
+            ScrollView scroll=new ScrollView(this);LinearLayout page=column();page.setPadding(dp(20),dp(12),dp(20),dp(12));scroll.addView(page);
+            page.addView(text("全部可用视频画质，默认最高画质。大小为估算；需要时自动合并音轨。",13,MUTED,false));
+            java.util.List<RadioGroup> selectors=new java.util.ArrayList<>();
+            for(int i=0;i<job.options.length();i++){
+                org.json.JSONObject group=job.options.getJSONObject(i);margin(page,text(group.getString("title"),15,INK,true),18,8);
+                RadioGroup radios=new RadioGroup(this);org.json.JSONArray formats=group.getJSONArray("formats");
+                for(int j=0;j<formats.length();j++){
+                    RadioButton radio=new RadioButton(this);radio.setId(View.generateViewId());radio.setText(formats.getJSONObject(j).getString("label"));radio.setTextSize(13);radio.setPadding(0,dp(7),0,dp(7));radios.addView(radio);
+                }
+                radios.check(radios.getChildAt(0).getId());selectors.add(radios);page.addView(radios);
+            }
+            qualityDialog=new AlertDialog.Builder(this).setTitle("选择下载画质").setView(scroll).setNegativeButton("稍后选择",null)
+                .setPositiveButton("下载所选画质",(dialog,which)->{
+                    try{
+                        Jobs.Job current=Jobs.find(this,id);if(current==null || !current.state.equals("choosing"))return;
+                        org.json.JSONObject selected=new org.json.JSONObject();
+                        for(int i=0;i<selectors.size();i++){
+                            RadioGroup radios=selectors.get(i);int index=radios.indexOfChild(radios.findViewById(radios.getCheckedRadioButtonId()));
+                            org.json.JSONObject group=job.options.getJSONObject(i);
+                            selected.put(group.getString("id"),group.getJSONArray("formats").getJSONObject(index).getString("id"));
+                        }
+                        if(!Quality.valid(current.options,selected)){toast("画质列表已变化，请重新选择");return;}
+                        current.selection=selected;Jobs.save(this,current);prompted.remove(id);enqueue(current.url,id);
+                    }catch(Exception e){toast("无法保存画质选择，请重试");}
+                }).create();
+            qualityDialog.setOnDismissListener(dialog->qualityDialog=null);qualityDialog.show();
+        }catch(Exception e){toast("无法显示画质列表，请重新解析");}
+    }
+    @Override protected void onDestroy(){if(qualityDialog!=null)qualityDialog.dismiss();super.onDestroy();}
+
     private void openVideos(Jobs.Job job){
         if(job.uris.size()==1)openVideo(job.uris.get(0));
         else new AlertDialog.Builder(this).setTitle("已保存的视频")

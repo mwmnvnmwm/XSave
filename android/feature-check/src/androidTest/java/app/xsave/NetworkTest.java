@@ -35,8 +35,16 @@ public final class NetworkTest extends InstrumentationTestCase {
         JSONObject result=new JSONObject(engine.execute(resolve,"native-resolve",null).getOut());
         VideoMetadata metadata=VideoMetadata.parse(result);
         assertEquals(1,metadata.count);assertFalse(metadata.thumbnail.isEmpty());
+        org.json.JSONArray all=VideoMetadata.downloadInfo(result),groups=Quality.choices(all);
+        org.json.JSONObject selection=new org.json.JSONObject();
+        for(int i=0;i<groups.length();i++){
+            org.json.JSONObject g=groups.getJSONObject(i);org.json.JSONArray formats=g.getJSONArray("formats");
+            int index="lowest".equals(args.getString("quality"))?formats.length()-1:0;
+            selection.put(g.getString("id"),formats.getJSONObject(index).getString("id"));
+        }
+        org.json.JSONArray chosen=Quality.selected(all,selection);assertNotNull(chosen);
         File info=new File(folder,"resolved.json");
-        Files.write(info.toPath(),VideoMetadata.downloadInfo(result).toString().getBytes(StandardCharsets.UTF_8));
+        Files.write(info.toPath(),chosen.toString().getBytes(StandardCharsets.UTF_8));
         YoutubeDLRequest download=new YoutubeDLRequest(Collections.emptyList());
         download.addCommands(DownloadPolicy.arguments());download.addOption("--proxy",proxy);
         if(args.containsKey("seconds")) {
@@ -44,7 +52,7 @@ public final class NetworkTest extends InstrumentationTestCase {
             download.addOption("--download-sections","*0-"+seconds);
         }
         download.addOption("--load-info-json",info.getAbsolutePath());
-        download.addOption("-o",new File(folder,"%(id)s.%(ext)s").getAbsolutePath());
+        download.addOption("-o",new File(folder,"%(id)s.%(format_id)s.%(ext)s").getAbsolutePath());
         File completed=new File(folder,"completed.txt");
         download.addCommands(Arrays.asList("--print-to-file","after_move:%(filepath)s",completed.getAbsolutePath()));
         engine.execute(download,"native-download",null);
@@ -52,7 +60,7 @@ public final class NetworkTest extends InstrumentationTestCase {
         assertEquals(1,files.size());File video=new File(files.get(0));assertTrue(video.length()>0);
         Files.write(new File(context.getFilesDir(),"network-result.json").toPath(),
             new JSONObject().put("file",video.getAbsolutePath()).put("bytes",video.length())
-                .put("metadata",result.optString("id")).toString().getBytes(StandardCharsets.UTF_8));
+                .put("metadata",result.optString("id")).put("selection",selection).put("options",groups).toString().getBytes(StandardCharsets.UTF_8));
         MediaMetadataRetriever reader=new MediaMetadataRetriever();
         try {
             reader.setDataSource(video.getAbsolutePath());

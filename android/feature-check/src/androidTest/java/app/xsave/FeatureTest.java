@@ -13,6 +13,44 @@ import java.util.*;
 
 public final class FeatureTest extends InstrumentationTestCase {
     private Context context;
+    public void testPausedTaskPersistenceDeletionAndSavedFileProtection() throws Exception {
+        Jobs.Job paused=job("task-delete","Paused fixture","paused",44);Jobs.save(context,paused);
+        Jobs.closeForTests();Jobs.recover(context);assertEquals("paused",Jobs.find(context,paused.id).state);
+        File folder=new File(context.getExternalFilesDir("staging"),paused.id);assertTrue(folder.mkdirs() || folder.isDirectory());
+        java.nio.file.Files.write(new File(folder,"video.part").toPath(),new byte[]{1,2,3});
+        File saved=new File(context.getFilesDir(),"already-saved.mp4");java.nio.file.Files.write(saved.toPath(),new byte[]{4,5,6});
+        File cover=Covers.file(context,paused.id);cover.getParentFile().mkdirs();java.nio.file.Files.write(cover.toPath(),new byte[]{7});
+        Jobs.delete(context,paused.id);assertNull(Jobs.find(context,paused.id));assertFalse(folder.exists());assertFalse(cover.exists());assertTrue(saved.isFile());
+        try{TaskFiles.remove(context,"../outside");fail("Must reject paths outside task cache");}catch(IOException expected){}
+        saved.delete();
+    }
+    public void testQualityCatalogSelectionAndPendingHistory() throws Exception {
+        JSONObject low=new JSONObject().put("format_id","low").put("url","https://video.twimg.com/low.mp4").put("ext","mp4").put("width",640).put("height",360).put("vcodec","avc1").put("acodec","none");
+        JSONObject high=new JSONObject(low.toString()).put("format_id","high").put("width",1920).put("height",1080);
+        JSONObject audio=new JSONObject().put("format_id","audio").put("url","https://video.twimg.com/audio.m4a").put("vcodec","none").put("acodec","aac");
+        JSONObject info=new JSONObject().put("id","v").put("title","Quality fixture").put("formats",new JSONArray().put(low).put(high).put(audio));
+        JSONArray videos=new JSONArray().put(info),groups=Quality.choices(videos);
+        assertEquals(2,groups.getJSONObject(0).getJSONArray("formats").length());
+        assertEquals("high",groups.getJSONObject(0).getJSONArray("formats").getJSONObject(0).getString("id"));
+        assertNull(Quality.selected(videos,new JSONObject()));
+        JSONArray selected=Quality.selected(videos,new JSONObject().put("v","low"));
+        assertEquals(360,selected.getJSONObject(0).getJSONArray("formats").getJSONObject(0).getInt("height"));
+        assertEquals(2,selected.getJSONObject(0).getJSONArray("formats").length());
+        Jobs.Job pending=job("choice","Choice","choosing",42);pending.options=groups;Jobs.save(context,pending);
+        Jobs.closeForTests();Jobs.recover(context);assertEquals("choosing",Jobs.find(context,"choice").state);
+        assertTrue(Jobs.hasActive(context,pending.url));assertNull(Jobs.newJob(context,pending.url));
+        Activity activity=getInstrumentation().startActivitySync(new Intent(context,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        getInstrumentation().waitForIdleSync();android.os.SystemClock.sleep(250);
+        java.lang.reflect.Field field=MainActivity.class.getDeclaredField("qualityDialog");field.setAccessible(true);
+        getInstrumentation().runOnMainSync(()->{
+            try{
+                android.app.AlertDialog dialog=(android.app.AlertDialog)field.get(activity);assertNotNull(dialog);
+                assertNotNull(findText(dialog.getWindow().getDecorView(),"选择下载画质"));
+                dialog.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).performClick();
+                assertEquals("choosing",Jobs.find(context,"choice").state);activity.finish();
+            }catch(Exception e){throw new RuntimeException(e);}
+        });
+    }
     public void testYoutubeShareAndCoverMetadata() throws Exception {
         Activity activity=getInstrumentation().startActivitySync(new Intent(context,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         getInstrumentation().waitForIdleSync();

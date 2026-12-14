@@ -16,6 +16,7 @@ final class Jobs {
         String id, url, state="queued", message="等待下载", detail="";
         String title="", author="", thumbnail="";
         int progress=-1, videoCount=0;
+        JSONArray options=new JSONArray();JSONObject selection=new JSONObject();
         long created=System.currentTimeMillis(), finished=0;
         List<String> uris=new ArrayList<>(), names=new ArrayList<>();
         boolean active(){return state.equals("queued") || state.equals("running");}
@@ -26,6 +27,7 @@ final class Jobs {
                  .put("detail",detail).put("progress",progress).put("created",created)
                  .put("finished",finished).put("title",title).put("author",author)
                  .put("thumbnail",thumbnail).put("videoCount",videoCount)
+                 .put("options",options).put("selection",selection)
                  .put("uris",new JSONArray(uris)).put("names",new JSONArray(names));
             }catch(Exception e){throw new IllegalStateException(e);}
             return o;
@@ -35,6 +37,8 @@ final class Jobs {
             j.id=o.optString("id");j.url=o.optString("url");j.state=o.optString("state","queued");
             j.message=o.optString("message");j.detail=o.optString("detail");
             j.title=o.optString("title");j.author=o.optString("author");j.thumbnail=o.optString("thumbnail");
+            j.options=o.optJSONArray("options");if(j.options==null)j.options=new JSONArray();
+            j.selection=o.optJSONObject("selection");if(j.selection==null)j.selection=new JSONObject();
             j.progress=o.optInt("progress",-1);j.videoCount=o.optInt("videoCount",0);
             j.created=o.optLong("created");j.finished=o.optLong("finished",0);
             JSONArray u=o.optJSONArray("uris"),n=o.optJSONArray("names");
@@ -86,25 +90,29 @@ final class Jobs {
     static synchronized List<Job> all(Context c){return query(c,null,null,null);}
     static synchronized List<Job> recent(Context c){
         // Show all active tasks, plus the six newest completed/failed tasks.
-        List<Job> rows=query(c,"state IN ('queued','running')",null,null);
-        rows.addAll(query(c,"state NOT IN ('queued','running')",null,"6"));return rows;
+        List<Job> rows=query(c,"state IN ('queued','running','choosing')",null,null);
+        rows.addAll(query(c,"state NOT IN ('queued','running','choosing')",null,"6"));return rows;
     }
     static synchronized Job find(Context c,String id){
         List<Job> rows=query(c,"id=?",new String[]{id},"1");return rows.isEmpty()?null:rows.get(0);
     }
     static synchronized boolean hasActive(Context c,String url){
-        return !query(c,"url=? AND state IN ('queued','running')",new String[]{url},"1").isEmpty();
+        return !query(c,"url=? AND state IN ('queued','running','choosing')",new String[]{url},"1").isEmpty();
     }
     static synchronized void save(Context c,Job j){
         if(store(c).getWritableDatabase().insertWithOnConflict("jobs",null,values(j),SQLiteDatabase.CONFLICT_REPLACE)==-1)
             throw new android.database.sqlite.SQLiteException("无法保存下载记录");
+    }
+    static synchronized void delete(Context c,String id) throws java.io.IOException {
+        TaskFiles.remove(c,id);
+        store(c).getWritableDatabase().delete("jobs","id=?",new String[]{id});
     }
     static synchronized Job newJob(Context c,String url){
         if(hasActive(c,url))return null;
         Job j=new Job();j.id=UUID.randomUUID().toString();j.url=url;save(c,j);return j;
     }
     private static String where(int filter){
-        String s="url!='__update__' AND state NOT IN ('queued','running')";
+        String s="url!='__update__' AND state NOT IN ('queued','running','choosing')";
         if(filter==1)s+=" AND state='done'";
         if(filter==2)s+=" AND state!='done'";
         return s+" AND (title LIKE ? ESCAPE '\\' OR url LIKE ? ESCAPE '\\')";
