@@ -1,8 +1,15 @@
-# XSave 1.1.1 · 安卓 X 视频下载
+# XSave 1.2.0 · 安卓 X / YouTube 视频下载
 
-[下载 Android 1.1.1](https://github.com/mwmnvnmwm/XSave/releases/tag/android-v1.1.1) · [直接下载主流手机 APK](https://github.com/mwmnvnmwm/XSave/releases/download/android-v1.1.1/XSave-1.1.1-arm64-v8a.apk)
+[下载 Android 1.2.0](https://github.com/mwmnvnmwm/XSave/releases/tag/android-v1.2.0) · [直接下载主流手机 APK](https://github.com/mwmnvnmwm/XSave/releases/download/android-v1.2.0/XSave-1.2.0-arm64-v8a.apk)
 
-Android 10+ 的个人视频下载应用。收到推文分享后自动下载该推文的全部视频，选择可用最高画质，保存到相册的 `Movies/XSave`。
+Android 10+ 的个人视频下载应用。支持 X 推文与 YouTube 单视频（含 Shorts）分享；自动下载该推文的全部视频或分享的单个 YouTube 视频，选择可用最高画质，保存到相册的 `Movies/XSave`。
+
+## 1.2.0 YouTube 支持
+
+- 同一应用支持 X 与 YouTube。支持 watch、youtu.be、Shorts、embed 和已结束的 live 回放链接；含播放列表参数的分享只下载当前视频。
+- 沿用最高可用画质、音视频无损合并、封面和下载历史。高清格式可能保存为 MKV，需使用支持源编码的播放器。
+- YouTube 使用内置 QuickJS 与 yt-dlp EJS，不发送到 FxTwitter；没有引入账号、Cookie 或新的第三方解析服务。
+- versionCode 4，签名与旧版相同，可覆盖安装保留历史。
 
 ## 1.1.1 解析兼容修复
 
@@ -24,11 +31,11 @@ Android 10+ 的个人视频下载应用。收到推文分享后自动下载该�
 
 ## 安装与使用
 
-1. 将 `XSave-1.1.1-arm64-v8a.apk` 传到安卓手机并覆盖安装。系统提示时，为打开 APK 的文件管理器允许“安装未知应用”。
-2. 在 X 的推文下点“分享” → “分享到其他应用” → “XSave · 视频下载”。
+1. 将 `XSave-1.2.0-arm64-v8a.apk` 传到安卓手机并覆盖安装。系统提示时，为打开 APK 的文件管理器允许“安装未知应用”。
+2. 在 X 或 YouTube 中点“分享” → “分享到其他应用” → “XSave · 视频下载”。
 3. 默认立即进入下载队列。可以离开应用；通知栏和应用首页均显示进度。
 4. 下载完成后从相册的 XSave 文件夹查看，或点记录里的“查看视频”。
-5. 也可手动粘贴完整推文链接。关闭“分享后自动下载”后，分享只填入链接，需手动点下载。
+5. 也可手动粘贴完整 X / YouTube 视频链接。关闭“分享后自动下载”后，分享只填入链接，需手动点下载。
 
 主安装包适用于主流 64 位 ARM 手机。旧 32 位 ARM 手机使用 armeabi-v7a 版本；x86_64 版本用于兼容的模拟器。
 
@@ -55,13 +62,13 @@ Android 10+ 的个人视频下载应用。收到推文分享后自动下载该�
 ## 支持范围
 
 支持 x.com / twitter.com 的公开推文链接，包括文字中包含的链接及 /video/1 后缀。链接里的跟踪参数会移除。
-当前不导入账号 Cookie，不支持私密推文、付费内容和直播。默认匿名访问 X，可按需启用第三方备用解析；是否可下载以接口实际可访问的内容为准，不要求购买 X VIP。
-视频 CDN 直链不是自动选画质的入口，请分享原推文。应用本身不提供网络代理；手机必须能访问 X 与 video.twimg.com。
+当前不导入账号 Cookie，不支持私密推文、付费内容和直播。默认匿名访问对应视频平台，可按需启用第三方备用解析；是否可下载以接口实际可访问的内容为准，不要求购买 X VIP。
+视频 CDN 直链不是自动选画质的入口，请分享原推文。应用本身不提供网络代理；手机必须能访问对应的 X / YouTube 平台与媒体 CDN。
 X 接口变化时可点“更新解析引擎”，通过 GitHub 更新后重试。内置引擎版本为 2026.12.06。
 
 ## 隐私
 
-无广告、统计 SDK 或自建后端。默认手机直连 X 与视频 CDN；引擎更新连接 GitHub。仅在用户开启备用解析且 X 解析失败后连接 FxTwitter，发送推文编号，对方可见请求 IP。
+无广告、统计 SDK 或自建后端。默认手机直连 X / YouTube 与对应媒体 CDN；引擎更新连接 GitHub。仅在用户开启备用解析且 X 解析失败后连接 FxTwitter，发送推文编号，对方可见请求 IP。
 下载记录保存在本机。无需账号密码或整个相册的读取权限，只写入应用新下载的媒体。
 
 ## 构建
@@ -101,7 +108,7 @@ tests/verify_media.py 检查实际样例 MP4 的容器结构、分辨率与音�
 ## 功能回归测试
 
 feature-check 是独立包名 app.xsave.featurecheck 的测试程序，与正式应用共享代码和资源，仅用于现有 API 28 模拟器验证界面、SQLite 与封面截帧；正式 APK 仍要求 API 29 / Android 10。
-已验证 9 项 instrumentation 测试：旧记录迁移重启、135 条记录与分页、筛选和字面搜索、任务中断恢复、播放列表元数据与封面 URL 校验、视频截帧缓存、历史页面搜索导航、备用开关和 Android Python 插件加载、下载元数据数组转换。
+已验证 10 项 instrumentation 测试：旧记录迁移重启、135 条记录与分页、筛选和字面搜索、任务中断恢复、播放列表元数据与封面 URL 校验、视频截帧缓存、历史页面搜索导航、备用开关和 Android Python 插件加载、下载元数据数组转换、YouTube 分享与封面验证。
 另有显式联网测试 NetworkTest：通过开发者提供的代理，运行实际 Android 引擎、FxTwitter 解析插件、元数据转换和下载策略，检查失败推文下载后的 480 × 854 分辨率、音轨、完成记录和本地封面。该测试已通过。
 它不验证 Android 10+ 的完整下载服务及 MediaStore 发布链路。
 
@@ -120,3 +127,5 @@ adb shell am instrument -w -e class app.xsave.FeatureTest app.xsave.featurecheck
 ~~~
 adb shell am instrument -w -e class app.xsave.NetworkTest -e tweetId 推文编号 -e proxy http://你的测试代理地址:端口 app.xsave.featurecheck.test/android.test.InstrumentationTestRunner
 ~~~
+
+YouTube 原生引擎测试：向 NetworkTest 传入 `-e youtubeId 视频编号`（替代 tweetId）；可选 `-e seconds 12` 仅下载前 12 秒用于大体积样例验证，不改变正式应用的完整下载行为。

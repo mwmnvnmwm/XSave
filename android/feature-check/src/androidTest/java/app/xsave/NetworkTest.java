@@ -20,12 +20,16 @@ public final class NetworkTest extends InstrumentationTestCase {
         android.os.Bundle args=((InstrumentationTestRunner)getInstrumentation()).getArguments();
         String proxy=args.getString("proxy","");
         String tweetId=args.getString("tweetId","");
-        assertTrue("Supply -e tweetId with a public tweet you may download",tweetId.matches("[0-9]{5,25}"));
+        String youtubeId=args.getString("youtubeId","");
+        boolean youtube=!youtubeId.isEmpty();
+        assertTrue("Supply a valid youtubeId or tweetId",youtube?youtubeId.matches("[A-Za-z0-9_-]{11}"):tweetId.matches("[0-9]{5,25}"));
         assertFalse("Supply -e proxy for this explicit network test",proxy.isEmpty());
         YoutubeDL engine=YoutubeDL.getInstance();engine.init(context);FFmpeg.getInstance().init(context);
         File folder=new File(context.getCacheDir(),"network-"+System.nanoTime());assertTrue(folder.mkdirs());
-        YoutubeDLRequest resolve=new YoutubeDLRequest("xsave-fx:"+tweetId);
-        resolve.addOption("--ignore-config");resolve.addOption("--plugin-dirs",FxFallback.install(context).getAbsolutePath());
+        YoutubeDLRequest resolve=new YoutubeDLRequest(youtube?"https://www.youtube.com/watch?v="+youtubeId:"xsave-fx:"+tweetId);
+        resolve.addOption("--ignore-config");
+        if(youtube)resolve.addOption("--no-playlist");
+        else resolve.addOption("--plugin-dirs",FxFallback.install(context).getAbsolutePath());
         resolve.addOption("--proxy",proxy);resolve.addOption("--socket-timeout","25");
         resolve.addOption("--skip-download");resolve.addOption("--dump-single-json");
         JSONObject result=new JSONObject(engine.execute(resolve,"native-resolve",null).getOut());
@@ -35,6 +39,10 @@ public final class NetworkTest extends InstrumentationTestCase {
         Files.write(info.toPath(),VideoMetadata.downloadInfo(result).toString().getBytes(StandardCharsets.UTF_8));
         YoutubeDLRequest download=new YoutubeDLRequest(Collections.emptyList());
         download.addCommands(DownloadPolicy.arguments());download.addOption("--proxy",proxy);
+        if(args.containsKey("seconds")) {
+            int seconds=Integer.parseInt(args.getString("seconds"));assertTrue(seconds>0 && seconds<=30);
+            download.addOption("--download-sections","*0-"+seconds);
+        }
         download.addOption("--load-info-json",info.getAbsolutePath());
         download.addOption("-o",new File(folder,"%(id)s.%(ext)s").getAbsolutePath());
         File completed=new File(folder,"completed.txt");
@@ -42,6 +50,9 @@ public final class NetworkTest extends InstrumentationTestCase {
         engine.execute(download,"native-download",null);
         List<String> files=Files.readAllLines(completed.toPath(),StandardCharsets.UTF_8);
         assertEquals(1,files.size());File video=new File(files.get(0));assertTrue(video.length()>0);
+        Files.write(new File(context.getFilesDir(),"network-result.json").toPath(),
+            new JSONObject().put("file",video.getAbsolutePath()).put("bytes",video.length())
+                .put("metadata",result.optString("id")).toString().getBytes(StandardCharsets.UTF_8));
         MediaMetadataRetriever reader=new MediaMetadataRetriever();
         try {
             reader.setDataSource(video.getAbsolutePath());

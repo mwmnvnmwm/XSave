@@ -31,3 +31,9 @@ with zipfile.ZipFile(archive) as z:
         elif name.endswith(('/LICENSE','/README.txt')):(dest/('FFmpeg-'+Path(name).name)).write_bytes(z.read(name))
 archive.unlink()
 print('Verified yt-dlp and FFmpeg tools are ready in',dest)
+
+archive=fetch('https://github.com/denoland/deno/releases/download/v2.9.9/deno-x86_64-pc-windows-msvc.zip',
+              'deno.zip','efdeb5d780faba02b4af2dddaaae6b360c188f97f0e43774df56e0240b7aeade')
+with zipfile.ZipFile(archive) as z:(dest/'deno.exe').write_bytes(z.read('deno.exe'))
+archive.unlink()
+print('Verified Deno runtime is ready')

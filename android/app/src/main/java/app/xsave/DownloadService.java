@@ -95,8 +95,8 @@ public final class DownloadService extends Service {
                 String detail=e instanceof DownloadErrors.AttemptsFailed
                     ? ((DownloadErrors.AttemptsFailed)e).details : String.valueOf(e.getMessage());
                 String engine=YoutubeDL.getInstance().versionName(this);
-                job.detail="XSave 1.1.1 · 匿名访问（未读取 X 客户端账号）"
-                    +"\n推文："+job.url+"\n引擎："+(engine==null?"内置 2026.12.06":engine)
+                job.detail="XSave 1.2.0 · 匿名访问（未读取平台账号）"
+                    +"\n链接："+job.url+"\n引擎："+(engine==null?"内置 2026.12.06":engine)
                     +"\n备用解析："+(FxFallback.enabled(this)?"已启用 FxTwitter":"未启用")+"\n\n"+detail;
                 set(job,"failed",DownloadErrors.friendly(e.getMessage())+savedSuffix(job),-1);
             }
@@ -118,7 +118,7 @@ public final class DownloadService extends Service {
         Exception failure=null;
         List<String> attempts=new ArrayList<>();
         boolean usedFallback=false;
-        for(int attempt=0;attempt<3;attempt++) {
+        for(int attempt=0;attempt<ShareParser.providerCount(job.url);attempt++) {
             check(token);
             if(attempt==2 && !FxFallback.enabled(this))break;
             set(job,"running",attempt==0 ? "正在解析最高画质" : attempt==1 ? "正在尝试 X 备用接口" : "正在通过 FxTwitter 解析",-1);
@@ -160,11 +160,11 @@ public final class DownloadService extends Service {
         List<File> files=completedFiles(folder,completed);
         if(files.isEmpty()) {
             if(failure!=null) throw new DownloadErrors.AttemptsFailed(failure,attempts);
-            throw new IOException("这条推文没有可下载的视频");
+            throw new IOException("这个链接没有可下载的视频");
         }
         for(File file:files) {
             check(token);
-            String name="X_"+ShareParser.tweetId(job.url)+"_"+file.getName();
+            String name=(ShareParser.isYoutube(job.url)?"YouTube_":"X_")+ShareParser.videoId(job.url)+"_"+file.getName();
             if(job.names.contains(name)) continue;
             Covers.fromVideo(this,job.id,file);
             String quality=quality(folder,file);
@@ -179,7 +179,7 @@ public final class DownloadService extends Service {
     }
     private File resolve(Jobs.Job job,File folder,int attempt,AtomicBoolean token) throws Exception {
         YoutubeDLRequest request=new YoutubeDLRequest(attempt==2?"xsave-fx:"+ShareParser.tweetId(job.url):job.url);
-        request.addCommands(Arrays.asList("--ignore-config","--no-cache-dir","--yes-playlist",
+        request.addCommands(Arrays.asList("--ignore-config","--no-cache-dir",ShareParser.isYoutube(job.url)?"--no-playlist":"--yes-playlist",
             "--skip-download","--dump-single-json","--socket-timeout","25","--retries","2"));
         if(attempt==1)request.addOption("--extractor-args","twitter:api=syndication");
         if(attempt==2) {
@@ -189,6 +189,8 @@ public final class DownloadService extends Service {
         String json=YoutubeDL.getInstance().execute(request,job.id,null).getOut();
         check(token);
         JSONObject info=new JSONObject(json);
+        if(info.optBoolean("is_live") || "is_upcoming".equals(info.optString("live_status")))
+            throw new IOException("当前不支持正在直播或尚未开始的视频，请在直播结束后重试");
         VideoMetadata metadata=VideoMetadata.parse(info);
         job.title=metadata.title;job.author=metadata.author;job.thumbnail=metadata.thumbnail;job.videoCount=metadata.count;
         Jobs.save(this,job);

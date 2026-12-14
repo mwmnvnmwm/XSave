@@ -9,6 +9,7 @@
 | Qt | 6.12.1 | LGPL-3.0 / GPL，部分工具有 Qt GPL exception；[源码及子模块](https://code.qt.io/cgit/qt/qt5.git/tree/?h=v6.12.1) |
 | yt-dlp Windows 官方 EXE | 2026.12.12 | 项目 Unlicense，编译发行包含额外组件许可；[发行包](https://github.com/yt-dlp/yt-dlp/releases/tag/2026.12.12)、[对应源码](https://github.com/yt-dlp/yt-dlp/tree/2026.12.12)、[发行说明](https://github.com/yt-dlp/yt-dlp#license) |
 | FFmpeg / FFprobe Gyan essentials | 9.1 | GPL-3.0；[构建提供方](https://www.gyan.dev/ffmpeg/builds/)、[对应 FFmpeg 源码](https://github.com/FFmpeg/FFmpeg/commit/74e4393595) |
+| Deno | 2.9.9 | MIT；[源码与依赖清单](https://github.com/denoland/deno/tree/v2.9.9)、[发行包](https://github.com/denoland/deno/releases/tag/v2.9.9) |
 | PyInstaller | 6.22.3 | GPL-2.0-or-later，含打包发行例外；[源码](https://github.com/pyinstaller/pyinstaller/tree/v6.22.3) |
 
 Qt DLL、Python DLL、插件和下载工具以独立文件分发，未修改上述组件源码。原始许可全文随 `licenses/` 提供，FFmpeg 的确切配置、外部依赖及来源说明保留在 `vendor/FFmpeg-README.txt`（发行包内为 `_internal/vendor/FFmpeg-README.txt`）。重建 FFmpeg 时应使用该配置及相应依赖；依赖组件源码来源见提供方构建文档。

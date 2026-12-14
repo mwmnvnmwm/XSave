@@ -54,7 +54,7 @@ final class VideoMetadata {
             String h=u.getHost();
             if(!"https".equalsIgnoreCase(u.getScheme()) || h==null || u.getUserInfo()!=null || u.getPort()!=-1)return "";
             h=h.toLowerCase(Locale.ROOT);
-            if(!h.equals("pbs.twimg.com") && !h.equals("video.twimg.com"))return "";
+            if(!h.equals("pbs.twimg.com") && !h.equals("video.twimg.com") && !h.equals("i.ytimg.com") && !h.equals("i9.ytimg.com"))return "";
             return u.toASCIIString();
         }catch(Exception e){return "";}
     }

@@ -9,7 +9,7 @@ from PySide6.QtCore import QLockFile, QTimer, qVersion
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from xsave.core import Store, parse_tweet, ACTIVE
+from xsave.core import Store, parse_video, ACTIVE
 from xsave.ui import MainWindow, STYLE, app_icon
 
 
@@ -17,7 +17,7 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--data-dir',type=Path)
     parser.add_argument('--smoke-test',action='store_true')
-    parser.add_argument('--integration-test',metavar='TWEET_URL')
+    parser.add_argument('--integration-test',metavar='VIDEO_URL')
     args=parser.parse_args()
     if (args.smoke_test or args.integration_test) and not args.data_dir:
         parser.error('Tests require an explicit isolated --data-dir')
@@ -42,8 +42,8 @@ def main():
             window.close()
         QTimer.singleShot(1400,smoke)
     if args.integration_test:
-        url=parse_tweet(args.integration_test)
-        if not url:raise ValueError('Invalid integration-test tweet URL')
+        url=parse_video(args.integration_test)
+        if not url:raise ValueError('Invalid integration-test video URL')
         job_id,_=store.add(url,store.settings()['output_dir']);window.worker.wake.set()
         poll=QTimer(window)
         def finish_test():

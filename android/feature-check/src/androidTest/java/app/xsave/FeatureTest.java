@@ -13,6 +13,24 @@ import java.util.*;
 
 public final class FeatureTest extends InstrumentationTestCase {
     private Context context;
+    public void testYoutubeShareAndCoverMetadata() throws Exception {
+        Activity activity=getInstrumentation().startActivitySync(new Intent(context,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        getInstrumentation().waitForIdleSync();
+        getInstrumentation().runOnMainSync(()->{
+            activity.getPreferences(0).edit().putBoolean("auto",false).commit();
+            String shared="https://youtu.be/AbCd_12-xyz?si=tracking";
+            ((MainActivity)activity).onNewIntent(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,shared));
+            EditText input=activity.findViewById(R.id.tweet_input);
+            assertEquals(shared,input.getText().toString());
+            assertEquals("https://www.youtube.com/watch?v=AbCd_12-xyz",ShareParser.parse(input.getText().toString()));
+            assertNull(activity.getIntent().getAction());
+            activity.finish();
+        });
+        String url="https://i.ytimg.com/vi/AbCd_12-xyz/maxresdefault.jpg";
+        JSONObject info=new JSONObject().put("title","YouTube fixture").put("formats",new JSONArray()).put("thumbnail",url);
+        assertEquals(url,VideoMetadata.parse(info).thumbnail);
+        assertEquals("",VideoMetadata.safeThumbnail("https://i.ytimg.com.evil/a.jpg"));
+    }
     @Override protected void setUp() throws Exception {
         super.setUp();
         context=getInstrumentation().getTargetContext();

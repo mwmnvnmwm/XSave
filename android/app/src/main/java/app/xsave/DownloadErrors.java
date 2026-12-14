@@ -29,13 +29,13 @@ final class DownloadErrors {
     static String friendly(String detail){
         switch(classify(detail)){
             case STORAGE:return "手机存储空间不足，请清理后重试";
-            case RATE_LIMIT:return "X 暂时限制了请求频率，请稍后重试";
-            case NETWORK:return "网络连接失败，请确认手机可访问 X 后重试";
+            case RATE_LIMIT:return "平台暂时限制了请求频率，请稍后重试";
+            case NETWORK:return "网络连接失败，请确认手机可访问对应视频平台 后重试";
             case AUTH_API:return "X 接口身份校验失败，请更新解析引擎或查看失败详情";
             case LOGIN_REQUIRED:return "视频要求登录或有可见性限制；当前应用使用匿名访问";
-            case FORBIDDEN:return "X 拒绝了这次请求（403），请查看失败详情确认原因";
-            case NOT_FOUND:return "推文已删除或暂时无法访问";
-            case NO_VIDEO:return "当前接口未返回视频；可启用备用解析后重试";
+            case FORBIDDEN:return "平台拒绝了这次请求（403），请查看失败详情确认原因";
+            case NOT_FOUND:return "内容已删除或暂时无法访问";
+            case NO_VIDEO:return "当前接口未返回视频，请检查链接或更新解析引擎";
             default:return "下载失败，请重试或更新解析引擎；点失败详情查看原因";
         }
     }

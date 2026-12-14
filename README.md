@@ -1,26 +1,26 @@
 # XSave · Android 与 Windows 视频下载
 
-从 X / Twitter 推文保存可用的最高画质视频，支持视频封面和本地下载历史。
+从 X / Twitter 推文和 YouTube（含 Shorts）保存可用的最高画质视频，支持视频封面和本地下载历史。
 
 [所有发行版本](https://github.com/mwmnvnmwm/XSave/releases) · [反馈问题](https://github.com/mwmnvnmwm/XSave/issues) · [参与开发](CONTRIBUTING.md)
 
 | 平台 | 当前版本 | 下载 | 源码与使用说明 |
 | --- | --- | --- | --- |
-| Android 10+ | 1.1.1 | [主流手机 ARM64 APK](https://github.com/mwmnvnmwm/XSave/releases/download/android-v1.1.1/XSave-1.1.1-arm64-v8a.apk) · [其他架构及校验文件](https://github.com/mwmnvnmwm/XSave/releases/tag/android-v1.1.1) | [android/](android/README.md) |
-| Windows 10 1809+ / 11 x64 | 1.0.0 | [免安装 ZIP](https://github.com/mwmnvnmwm/XSave/releases/download/v1.0.0/XSave-Windows-1.0.0-x64.zip) | 本页下方；桌面源码位于仓库根目录 |
+| Android 10+ | 1.2.0 | [主流手机 ARM64 APK](https://github.com/mwmnvnmwm/XSave/releases/download/android-v1.2.0/XSave-1.2.0-arm64-v8a.apk) · [其他架构及校验文件](https://github.com/mwmnvnmwm/XSave/releases/tag/android-v1.2.0) | [android/](android/README.md) |
+| Windows 10 1809+ / 11 x64 | 1.1.0 | [免安装 ZIP](https://github.com/mwmnvnmwm/XSave/releases/download/v1.1.0/XSave-Windows-1.1.0-x64.zip) | 本页下方；桌面源码位于仓库根目录 |
 
-Android 使用方式：在 X 推文下点“分享” → XSave，默认自动下载到相册 `Movies/XSave`。已有官方版本直接覆盖安装以保留历史；不要先卸载。备用解析默认关闭，可在应用首页启用。
+Android 使用方式：在 X 或 YouTube 中点“分享” → XSave，默认自动下载到相册 `Movies/XSave`。已有官方版本直接覆盖安装以保留历史；不要先卸载。备用解析默认关闭，可在应用首页启用。
 
 ## Windows 版
 
-普通使用者请从 Releases 下载 `XSave-Windows-1.0.0-x64.zip`；GitHub 自动生成的 Source code 压缩包是源码，不是可运行程序。
+普通使用者请从 Releases 下载 `XSave-Windows-1.1.0-x64.zip`；GitHub 自动生成的 Source code 压缩包是源码，不是可运行程序。
 
 ![XSave 桌面界面](docs/desktop.png)
 
 ## 使用
 
 1. 解压整个发行 ZIP 到一个固定文件夹，再双击 `XSave.exe`。不要直接在压缩包内运行，也不要单独移动 EXE；`_internal` 内含运行库和下载工具。
-2. 从 X 复制推文链接，点“粘贴链接” → “下载最高画质”。也支持含链接的分享文字、拖入链接及 Ctrl+Enter。
+2. 从 X 或 YouTube 复制视频链接，点“粘贴链接” → “下载最高画质”。也支持含链接的分享文字、拖入链接及 Ctrl+Enter。
 3. 默认保存到当前用户的 `Videos\XSave`。可在“设置”里修改目录和代理。
 4. 部分推文的匿名接口不返回视频时，在“设置”勾选“X 解析失败时使用 FxTwitter”，点“保存设置”，再重试失败任务。
 
@@ -28,21 +28,24 @@ Android 使用方式：在 X 推文下点“分享” → XSave，默认自动�
 
 ## 功能
 
+- YouTube 单视频与 Shorts 下载；分享链接包含播放列表时仅下载当前视频。Windows 内置 Deno，Android 内置 QuickJS，无需另外安装运行组件。
+- YouTube 高清视频通常需要合并分离的音视频流，自动使用 FFmpeg 无损合并；按源编码保存为 MP4 或 MKV，播放器需要支持对应编码。
+
 - 自动选择当前可用的最高画质，按分辨率、帧率、码率排序，不重新压缩；同时考虑 MP4 与 HLS，保留可用音轨，同一推文的多个视频全部处理。
 - 下载队列、进度、取消、失败重试、可复制的错误详情。
 - 解析后显示封面；封面网络请求失败时，完成下载后尝试本地截帧。
-- 本地 SQLite 历史，标题 / 作者 / 推文编号搜索，状态筛选，分页加载，播放视频与打开文件夹。
+- 本地 SQLite 历史，标题 / 作者 / 视频编号搜索，状态筛选，分页加载，播放视频与打开文件夹。
 - 完整文件先写入保存目录内的临时文件，再发布；不会覆盖不同内容的同名文件。部分任务失败时保留已完成视频。
 - 系统代理、直连和手动代理。系统代理模式读取静态代理；PAC 用户请手动填写本地代理端口。
 - 单实例运行；程序与历史数据分离，更新时更换程序目录即可保留历史。
 
 ## 隐私与范围
 
-默认直连 X / 视频 CDN。备用解析默认关闭，仅在开启后且两个 X 解析接口均失败时连接 `api.fxtwitter.com`，发送推文编号，对方可见请求 IP。不发送账号、Cookie 或本地历史。视频与封面仍从 X CDN 下载。关闭后不再发起新的备用请求，已发出的请求不能撤回。
+默认连接对应的 X / YouTube 平台与媒体 CDN。YouTube 不会使用 FxTwitter。备用解析默认关闭，仅在开启后且两个 X 解析接口均失败时连接 `api.fxtwitter.com`，发送推文编号，对方可见请求 IP。不发送账号、Cookie 或本地历史。视频与封面仍从 X CDN 下载。关闭后不再发起新的备用请求，已发出的请求不能撤回。
 
 无广告、统计或自建服务器，不读取浏览器登录凭据。设置、封面和历史存放在 `%LOCALAPPDATA%\XSaveDesktop`；取消/失败任务的临时文件也保留在此，以便重试。请仅下载你有权保存的内容。
 
-最高画质指当前接口返回且可访问的格式，不保证第三方始终可用或提供全部格式。不支持直播、私密推文和付费内容。只接受原推文链接；视频 CDN 直链不能用于完整画质选择。没有内置代理服务，电脑网络须能访问所需站点。
+最高画质指当前接口返回且可访问的格式，不保证第三方始终可用或提供全部格式。不支持直播、私密推文和付费内容。接受原推文或 YouTube 视频链接（watch、youtu.be、shorts、embed、live 回放），移除跟踪和播放列表参数；视频 CDN 直链不能用于完整画质选择。没有内置代理服务，电脑网络须能访问所需站点。
 
 ## 构建
 
@@ -65,6 +68,6 @@ python -m venv .venv
 .venv\Scripts\python.exe tests\live_download.py --root .test-live --url "https://x.com/USERNAME/status/TWEET_ID" --fallback
 ```
 
-联网测试仅下载你显式指定的推文到隔离目录，不接触正式历史；`--fallback` 会启用第三方备用解析，可按需传入 `--proxy`。发行包验证结果见 [VALIDATION.md](VALIDATION.md)。当前构建未做 Authenticode 代码签名；可按随包 SHA256SUMS.txt 核验交付文件。
+联网测试仅下载你显式指定的视频到隔离目录，不接触正式历史；`--fallback` 会启用第三方备用解析，可按需传入 `--proxy`。发行包验证结果见 [VALIDATION.md](VALIDATION.md)。当前构建未做 Authenticode 代码签名；可按随包 SHA256SUMS.txt 核验交付文件。
 
 应用代码：GPL-3.0；第三方组件版本、许可证及对应源码位置见 `THIRD_PARTY.md` 和 `licenses/`。

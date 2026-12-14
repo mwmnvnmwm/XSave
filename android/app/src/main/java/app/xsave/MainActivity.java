@@ -84,12 +84,12 @@ public final class MainActivity extends Activity {
         historyLink.setOnClickListener(v->showHistory());nav.addView(historyLink);page.addView(nav);
         TextView eyebrow=text("随手收藏  /  原画质保存",12,MUTED,false); margin(page,eyebrow,7,26);
         TextView hero=text("看到喜欢的，\n分享就存好。",32,INK,true); hero.setLineSpacing(dp(4),1); page.addView(hero);
-        TextView desc=text("从 X 分享推文到 XSave，自动保存可用的最高画质视频。",15,MUTED,false);
+        TextView desc=text("从 X 或 YouTube 分享视频到 XSave，自动保存可用的最高画质视频。",15,MUTED,false);
         desc.setLineSpacing(dp(4),1); margin(page,desc,13,20);
 
         LinearLayout entry=card(); page.addView(entry);
         TextView pill=text("●  最高画质 · 保留原始音轨",12,GREEN,true); entry.addView(pill);
-        input=new EditText(this); input.setId(R.id.tweet_input); input.setHint("也可以在这里粘贴推文链接");
+        input=new EditText(this); input.setId(R.id.tweet_input); input.setHint("也可以在这里粘贴 X / YouTube 视频链接");
         input.setText(draft); input.setTextColor(INK); input.setTextSize(15); input.setSingleLine(false); input.setMaxLines(3);
         input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);
         input.setPadding(dp(13),dp(14),dp(13),dp(14)); input.setBackground(shape(0xFFF2F5F1,12));
@@ -134,11 +134,11 @@ public final class MainActivity extends Activity {
         history=column(); page.addView(history);
         Button update=button("更新解析引擎",false); margin(page,update,20,8);
         update.setOnClickListener(v->enqueue(DownloadService.UPDATE,null));
-        TextView note=text("X 接口变化导致下载失败时，可更新引擎后重试。\n请确保手机网络能够访问 X。",12,MUTED,false);
+        TextView note=text("平台接口变化导致下载失败时，可更新引擎后重试。\n请确保手机网络能够访问对应视频平台。",12,MUTED,false);
         note.setLineSpacing(dp(3),1); page.addView(note);
         TextView about=text("使用说明与开源信息",12,GREEN,true); about.setPadding(0,dp(18),0,dp(12));
-        about.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("XSave 1.1.1")
-            .setMessage("使用方法\n在 X 的推文下点分享 → 分享到其他应用 → XSave。\n\n同一推文的多个视频会全部下载。画质按分辨率、帧率、码率选择，不重新压缩。\n\n支持 Android 10 及以上。当前不导入登录凭据，不支持私密推文和直播。\n\n默认直连 X。开启备用解析后，X 解析失败时会向 api.fxtwitter.com 发送推文编号，对方可见请求 IP；视频仍从 X 的 CDN 下载。可在首页随时关闭，关闭后不发起新的备用解析请求。第三方服务可能暂时不可用或缺少部分格式，最高画质以实际返回的格式为准。\n\n无自建服务器、广告或统计。更新引擎时连接 GitHub。请仅保存你有权下载的内容。\n\n开源组件：yt-dlp、youtubedl-android、FFmpeg。应用源码与许可证随安装包提供，详见项目 THIRD_PARTY.md。")
+        about.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("XSave 1.2.0")
+            .setMessage("使用方法\n在 X 或 YouTube 中点分享 → 更多应用 → XSave。也支持 Shorts 短视频链接。\n\n同一推文的多个视频会全部下载。YouTube 仅下载分享的单个视频，不下载整个播放列表。画质按分辨率、帧率、码率选择，不重新压缩。\n\n支持 Android 10 及以上。当前不导入登录凭据，不支持私密推文和直播。\n\n默认直接连接对应视频平台。开启备用解析后，X 解析失败时会向 api.fxtwitter.com 发送推文编号，对方可见请求 IP；视频仍从 X 的 CDN 下载。可在首页随时关闭，关闭后不发起新的备用解析请求。第三方服务可能暂时不可用或缺少部分格式，最高画质以实际返回的格式为准。\n\n无自建服务器、广告或统计。更新引擎时连接 GitHub。请仅保存你有权下载的内容。\n\n开源组件：yt-dlp、youtubedl-android、FFmpeg。应用源码与许可证随安装包提供，详见项目 THIRD_PARTY.md。")
             .setPositiveButton("知道了",null).show());
         page.addView(about);
         setContentView(scroll);
@@ -158,7 +158,7 @@ public final class MainActivity extends Activity {
     }
     private void enqueue(String text,String retry) {
         String url=DownloadService.UPDATE.equals(text)?text:ShareParser.parse(text);
-        if(url==null) { toast("请分享或粘贴 x.com / twitter.com 的完整推文链接"); return; }
+        if(url==null) { toast("请分享或粘贴 X / YouTube 的完整视频链接"); return; }
         if(Jobs.hasActive(this,url)){toast("这条任务已在下载队列中");return;}
         Intent service=new Intent(this,DownloadService.class).putExtra("url",url);
         if(retry!=null) service.putExtra("retry",retry);
@@ -188,7 +188,7 @@ public final class MainActivity extends Activity {
         page.addView(text("下载历史",28,INK,true));
         margin(page,text("按时间查看已结束的任务，重启后依然保留。",13,MUTED,false),8,14);
         EditText search=new EditText(this);search.setId(R.id.history_search);
-        search.setSingleLine(true);search.setTextSize(14);search.setHint("搜索视频标题、作者或推文编号");
+        search.setSingleLine(true);search.setTextSize(14);search.setHint("搜索视频标题、作者或视频编号");
         search.setPadding(dp(12),dp(12),dp(12),dp(12));search.setBackground(shape(Color.WHITE,12));
         search.setText(historySearch);margin(page,search,0,12);
         search.addTextChangedListener(new TextWatcher(){
@@ -232,14 +232,14 @@ public final class MainActivity extends Activity {
         }
         if(jobs.isEmpty()){
             LinearLayout empty=card();empty.addView(text(historyMode?"没有符合条件的历史记录":"还没有下载任务",16,INK,true));
-            margin(empty,text(historyMode?"完成、失败或取消的下载都会保存在这里。":"从 X 分享一条推文，即可开始。",13,MUTED,false),8,0);
+            margin(empty,text(historyMode?"完成、失败或取消的下载都会保存在这里。":"从 X 或 YouTube 分享视频，即可开始。",13,MUTED,false),8,0);
             history.addView(empty);return;
         }
         SimpleDateFormat date=new SimpleDateFormat("yyyy-MM-dd HH:mm",Locale.getDefault());
         for(Jobs.Job job:jobs){
             LinearLayout c=card();margin(history,c,0,12);
             boolean update=DownloadService.UPDATE.equals(job.url);
-            String title=update?"解析引擎更新":job.title.isEmpty()?"推文 "+ShareParser.tweetId(job.url):job.title;
+            String title=update?"解析引擎更新":job.title.isEmpty()?"视频 "+ShareParser.videoId(job.url):job.title;
             LinearLayout top=row();
             if(!update){
                 FrameLayout preview=new FrameLayout(this);preview.setBackground(shape(0xFFE5ECE4,12));preview.setClipToOutline(true);
@@ -271,13 +271,13 @@ public final class MainActivity extends Activity {
             if(job.active())addAction(actions,"取消",()->startService(new Intent(this,DownloadService.class).putExtra("cancel",job.id)));
             else if(!job.state.equals("done"))addAction(actions,"重试",()->enqueue(job.url,job.id));
             if(!job.uris.isEmpty())addAction(actions,"查看视频",()->openVideos(job));
-            if(!update)addAction(actions,"原推文",()->{
+            if(!update)addAction(actions,"原链接",()->{
                 // Prefer a web browser to avoid sending this link back to our own share activity.
                 Intent web=new Intent(Intent.ACTION_VIEW,Uri.parse(job.url)).addCategory(Intent.CATEGORY_BROWSABLE);
                 Intent browser=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_BROWSER);
                 web.setSelector(browser);
                 try{startActivity(web);}catch(Exception e){
-                    getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("推文链接",job.url));toast("已复制原推文链接");
+                    getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("视频链接",job.url));toast("已复制原链接链接");
                 }
             });
             c.addView(actions);

@@ -34,6 +34,12 @@ class UiTests(unittest.TestCase):
         self.window.input.setPlainText('https://x.com/i/status/123456789');self.window.enqueue()
         self.assertEqual(self.store.list()[1],1)
         self.window.cancel(rows[0]['id']);self.assertEqual(self.store.get(rows[0]['id'])['state'],'cancelled')
+        self.window.input.setPlainText('https://youtu.be/AbCd_12-xyz?si=tracking');self.window.enqueue()
+        rows,total=self.store.list();self.assertEqual(total,2)
+        youtube=next(row for row in rows if 'youtube.com' in row['url'])
+        self.assertEqual(youtube['url'],'https://www.youtube.com/watch?v=AbCd_12-xyz')
+        self.window.input.setPlainText('https://www.youtube.com/watch?v=AbCd_12-xyz&list=abc');self.window.enqueue()
+        self.assertEqual(self.store.list()[1],2)
 
     def test_settings_persist_and_default_privacy(self):
         self.window.show_page(2);self.assertFalse(self.window.fallback.isChecked())

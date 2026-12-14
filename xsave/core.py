@@ -23,13 +23,31 @@ RESOURCE_ROOT = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parents[1
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
 
 
-def parse_tweet(text: str) -> str | None:
+def parse_video(text: str) -> str | None:
+    if not text or len(text) > 32768:
+        return None
     for value in re.findall(r'https?://[^\s<>"\[\]]+', text or '', flags=re.I):
         try:
             parsed = urllib.parse.urlsplit(value.rstrip(').,，。；;！!'))
-            if (parsed.hostname or '').lower() not in ('x.com', 'www.x.com', 'twitter.com', 'www.twitter.com', 'mobile.twitter.com', 'mobile.x.com'):
-                continue
             if parsed.username or parsed.password or parsed.port not in (None, 80, 443):
+                continue
+            host = (parsed.hostname or '').lower()
+            if host in ('youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be', 'www.youtu.be'):
+                video_id = ''
+                if host in ('youtu.be', 'www.youtu.be'):
+                    video_id = parsed.path.strip('/')
+                elif parsed.path == '/watch':
+                    ids = urllib.parse.parse_qs(parsed.query).get('v', [])
+                    if len(ids) == 1:
+                        video_id = ids[0]
+                else:
+                    match = re.fullmatch(r'/(?:shorts|embed|live)/([A-Za-z0-9_-]{11})/?', parsed.path)
+                    if match:
+                        video_id = match[1]
+                if re.fullmatch(r'[A-Za-z0-9_-]{11}', video_id):
+                    return 'https://www.youtube.com/watch?v=' + video_id
+                continue
+            if host not in ('x.com', 'www.x.com', 'twitter.com', 'www.twitter.com', 'mobile.twitter.com', 'mobile.x.com'):
                 continue
             match = re.fullmatch(r'/[A-Za-z0-9_]+/status/(\d{5,25})(?:/(?:video|photo)/\d+)?/?', parsed.path)
             if match:
@@ -37,6 +55,24 @@ def parse_tweet(text: str) -> str | None:
         except ValueError:
             pass
     return None
+
+
+def parse_tweet(text: str) -> str | None:
+    """Compatibility for callers that only accept X links."""
+    url = parse_video(text)
+    return url if url and not is_youtube(url) else None
+
+
+def is_youtube(url):
+    return url.startswith('https://www.youtube.com/watch?v=')
+
+
+def video_id(url):
+    return url.split('v=', 1)[1] if is_youtube(url) else url.rsplit('/', 1)[-1]
+
+
+def providers(url):
+    return ('YouTube',) if is_youtube(url) else ('X', 'X Syndication', 'FxTwitter')
 
 
 def flatten_info(info):
@@ -63,7 +99,7 @@ def flatten_info(info):
 def safe_thumbnail(url):
     try:
         p = urllib.parse.urlsplit(url or '')
-        return p.scheme == 'https' and p.hostname in ('pbs.twimg.com', 'video.twimg.com') and not p.username and not p.password and p.port in (None, 443)
+        return p.scheme == 'https' and p.hostname in ('pbs.twimg.com', 'video.twimg.com', 'i.ytimg.com', 'i9.ytimg.com') and not p.username and not p.password and p.port in (None, 443)
     except ValueError:
         return False
 
@@ -95,9 +131,9 @@ def friendly_error(detail):
     if any(x in text for x in ('timed out', 'timeout', 'connection refused', 'name resolution', 'getaddrinfo', '10061')):
         return '网络连接失败，请检查代理和网络设置'
     if any(x in text for x in ('no video', '未返回视频', 'no usable video')):
-        return '解析接口未返回视频，可检查备用解析设置后重试'
-    if any(x in text for x in ('log in', 'login required', 'private tweet', 'protected tweet')):
-        return '接口提示需要登录或内容受限；当前应用不读取 X 账号'
+        return '解析接口未返回视频，请检查链接或查看失败详情'
+    if any(x in text for x in ('log in', 'sign in', 'login required', 'private tweet', 'protected tweet', 'age-restricted')):
+        return '平台要求登录、验证或内容受限；当前应用使用匿名访问'
     if '403' in text:
         return '服务器拒绝了请求（403），请查看失败详情'
     return '下载未完成，请查看详情或重试'
@@ -276,7 +312,8 @@ class Downloader:
     def base_command(self, settings):
         return [str(self.resources/'vendor/yt-dlp.exe'), '--ignore-config', '--no-cache-dir',
                 '--encoding', 'utf-8', '--no-colors', '--socket-timeout', '25', '--retries', '2',
-                '--proxy', proxy_value(settings), '--ffmpeg-location', str(self.resources/'vendor')]
+                '--proxy', proxy_value(settings), '--ffmpeg-location', str(self.resources/'vendor'),
+                '--js-runtimes', 'deno:' + str(self.resources/'vendor/deno.exe')]
 
     def run(self, job_id):
         with self.process_lock:
@@ -297,12 +334,12 @@ class Downloader:
             if min(shutil.disk_usage(folder).free, shutil.disk_usage(output).free) < 100*1024*1024:
                 raise OSError('磁盘空间不足 100 MB')
             videos, provider = None, ''
-            for source in ('X', 'X Syndication', 'FxTwitter'):
+            for source in providers(job['url']):
                 self.check()
                 if source == 'FxTwitter' and not self.store.settings().get('fallback', False):
                     break
                 self.set(job_id, state='resolving', message='正在解析最高画质 · ' + source, progress=-1)
-                args = self.base_command(settings) + ['--yes-playlist', '--skip-download', '--dump-single-json']
+                args = self.base_command(settings) + ['--no-playlist' if is_youtube(job['url']) else '--yes-playlist', '--skip-download', '--dump-single-json']
                 url = job['url']
                 if source == 'X Syndication':
                     args += ['--extractor-args', 'twitter:api=syndication']
@@ -323,6 +360,8 @@ class Downloader:
             if not videos:
                 raise RuntimeError('\n\n'.join(attempts) or '解析接口未返回视频信息')
             first = videos[0]
+            if any(v.get('is_live') or v.get('live_status') in ('is_live', 'is_upcoming') for v in videos):
+                raise ValueError('当前不支持正在直播或尚未开始的视频，请在直播结束后重试')
             self.set(job_id, title=str(first.get('title') or '')[:350], author=str(first.get('uploader') or ''),
                      count=len(videos), source=provider, message='解析成功，准备下载', detail='')
             cover = self.cover_from_url(first.get('thumbnail'), job_id, settings)
@@ -372,7 +411,7 @@ class Downloader:
             self.set(job_id, state='saving', message='正在保存完整视频', progress=-1)
             for video in files:
                 self.check()
-                name = 'X_' + job['url'].rsplit('/',1)[-1] + '_' + video.name
+                name = ('YouTube_' if is_youtube(job['url']) else 'X_') + video_id(job['url']) + '_' + video.name
                 old = next((item for item in saved if item['source_name']==video.name and Path(item['path']).is_file()), None)
                 if old:
                     continue

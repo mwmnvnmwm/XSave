@@ -8,10 +8,49 @@ import unittest
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from xsave.core import (Store, Downloader, Cancelled, parse_tweet, flatten_info,
-                        publish_file, proxy_value, friendly_error, safe_thumbnail)
+                        publish_file, proxy_value, friendly_error, safe_thumbnail,
+                        parse_video, is_youtube, video_id, providers)
 
 
 class CoreTests(unittest.TestCase):
+    def test_youtube_share_formats_are_single_video(self):
+        expected='https://www.youtube.com/watch?v=AbCd_12-xyz'
+        for link in ('https://youtu.be/AbCd_12-xyz?si=tracking',
+                     'https://www.youtube.com/watch?v=AbCd_12-xyz&list=playlist&index=2',
+                     'https://m.youtube.com/shorts/AbCd_12-xyz',
+                     'https://youtube.com/embed/AbCd_12-xyz',
+                     'https://youtube.com/live/AbCd_12-xyz'):
+            self.assertEqual(parse_video('分享 ['+link+']'),expected)
+        self.assertTrue(is_youtube(expected))
+        self.assertEqual(video_id(expected),'AbCd_12-xyz')
+        self.assertEqual(providers(expected),('YouTube',))
+        self.assertIsNone(parse_tweet(expected))
+        self.assertTrue(safe_thumbnail('https://i.ytimg.com/vi/test/maxresdefault.jpg'))
+        self.assertFalse(safe_thumbnail('https://i.ytimg.com.evil/a.jpg'))
+
+    def test_youtube_rejects_spoofs_playlists_and_malformed_ids(self):
+        for link in ('https://youtube.com.evil/watch?v=AbCd_12-xyz',
+                     'https://user@youtube.com/watch?v=AbCd_12-xyz',
+                     'https://youtube.com/playlist?list=abc',
+                     'https://youtube.com/watch?v=AbCd_12-xyz&v=11111111111',
+                     'https://youtu.be/too-short', 'https://youtu.be/AbCd_12-xyz/more',
+                     'https://youtube.com/watch?v=../../secret'):
+            self.assertIsNone(parse_video(link))
+
+    def test_youtube_never_uses_x_fallback_even_when_enabled(self):
+        class Fail(Downloader):
+            def command(self,args,on_line=None,timeout=0):
+                self.calls.append(args)
+                raise RuntimeError('Sign in to confirm')
+        with tempfile.TemporaryDirectory() as temp:
+            store=Store(temp);store.save_settings({'fallback':True})
+            job,_=store.add('https://www.youtube.com/watch?v=AbCd_12-xyz',temp)
+            dl=Fail(store);dl.calls=[];dl.run(job)
+            self.assertEqual(len(dl.calls),1)
+            self.assertIn('--no-playlist',dl.calls[0])
+            self.assertNotIn('--plugin-dirs',dl.calls[0])
+            self.assertEqual(store.get(job)['state'],'failed');store.close()
+
     def test_shared_links(self):
         self.assertEqual(parse_tweet('分享 https://x.com/example/status/1234567890123456789/video/1?s=20'),
                          'https://x.com/i/status/1234567890123456789')
