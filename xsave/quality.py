@@ -16,6 +16,8 @@ def rank(f):
 def label(f, info):
     w, h = f.get('width'), f.get('height')
     parts = [f'{w} × {h}' if w and h else f.get('format_note') or '分辨率未知']
+    if f.get('format_id') == 'vx-provided':
+        parts.append('VxTwitter 单一格式')
     if info.get('extractor_key') == 'XiaoHongShu' and str(f.get('format_id', '')).isdigit():
         parts.append('线路 ' + str(int(f['format_id']) + 1))
     if f.get('fps'): parts.append(f"{f['fps']:g} 帧/秒")

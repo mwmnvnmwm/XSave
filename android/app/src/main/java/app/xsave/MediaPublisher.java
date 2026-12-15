@@ -11,12 +11,20 @@ final class MediaPublisher {
     static Uri publish(Context c, File file, String name, BooleanSupplier cancelled) throws IOException {
         String mime = file.getName().endsWith(".mkv") ? "video/x-matroska" :
             file.getName().endsWith(".webm") ? "video/webm" : "video/mp4";
+        return publish(c,file,name,cancelled,mime,MediaStore.Video.Media.EXTERNAL_CONTENT_URI,"Movies/XSave");
+    }
+    static Uri publishImage(Context c,File file,String name,BooleanSupplier cancelled) throws IOException {
+        String ext=ImageTransfer.imageType(file);
+        String mime=ext.equals("jpg")?"image/jpeg":"image/"+ext;
+        return publish(c,file,name,cancelled,mime,MediaStore.Images.Media.EXTERNAL_CONTENT_URI,"Pictures/XSave");
+    }
+    private static Uri publish(Context c,File file,String name,BooleanSupplier cancelled,String mime,Uri collection,String path) throws IOException {
         ContentValues values = new ContentValues();
         values.put(MediaStore.Video.Media.DISPLAY_NAME, name);
         values.put(MediaStore.Video.Media.MIME_TYPE, mime);
-        values.put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/XSave");
+        values.put(MediaStore.Video.Media.RELATIVE_PATH, path);
         values.put(MediaStore.Video.Media.IS_PENDING, 1);
-        Uri uri = c.getContentResolver().insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values);
+        Uri uri = c.getContentResolver().insert(collection, values);
         if(uri==null) throw new IOException("无法创建相册文件");
         c.getSharedPreferences("publication",0).edit().putString("pending",uri.toString()).commit();
         try {

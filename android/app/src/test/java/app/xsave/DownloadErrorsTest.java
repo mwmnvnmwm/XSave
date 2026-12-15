@@ -6,6 +6,10 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class DownloadErrorsTest {
+    @Test public void fallback404DoesNotProveDeletionAndVxHasItsOwnAttemptLabel(){
+        assertTrue(DownloadErrors.friendly("HTTP Error 404: Not Found").contains("不一定已删除"));
+        assertTrue(DownloadErrors.attempt(3,"解析",new IOException("Unavailable")).contains("VxTwitter"));
+    }
     @Test public void xiaohongshuLinkFailuresDoNotHideTransportOrStorageErrors(){
         for(String message:new String[]{"Unable to extract initial state","Unsupported URL: https://www.xiaohongshu.com/login","HTTP Error 403"})
             assertTrue(DownloadErrors.xiaohongshuLinkError(message));

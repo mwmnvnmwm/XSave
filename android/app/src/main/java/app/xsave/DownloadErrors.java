@@ -38,7 +38,7 @@ final class DownloadErrors {
             case AUTH_API:return "X 接口身份校验失败，请更新解析引擎或查看失败详情";
             case LOGIN_REQUIRED:return "视频要求登录或有可见性限制；当前应用使用匿名访问";
             case FORBIDDEN:return "平台拒绝了这次请求（403），请查看失败详情确认原因";
-            case NOT_FOUND:return "内容已删除或暂时无法访问";
+            case NOT_FOUND:return "当前接口未返回内容（404），不一定已删除；也可能是可见性限制或接口暂时不可用";
             case NO_VIDEO:return "当前接口未返回视频，请检查链接或更新解析引擎";
             default:return "下载失败，请重试或更新解析引擎；点失败详情查看原因";
         }
@@ -46,7 +46,7 @@ final class DownloadErrors {
     static String attempt(int index,String stage,Exception error){
         String raw=error.getMessage()==null?error.getClass().getSimpleName():error.getMessage();
         if(raw.length()>2200)raw=raw.substring(raw.length()-2200);
-        return "尝试 "+(index+1)+" · "+(index==0?"默认接口":index==1?"Syndication 备用接口":"FxTwitter 备用解析")+" · "+stage+"\n"+raw;
+        return "尝试 "+(index+1)+" · "+(index==0?"默认接口":index==1?"Syndication 备用接口":index==2?"FxTwitter 备用解析":"VxTwitter 备用解析")+" · "+stage+"\n"+raw;
     }
     static String combined(List<String> attempts){
         return String.join("\n\n",attempts);

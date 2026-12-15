@@ -56,7 +56,7 @@ final class VideoMetadata {
                 u=URI.create(value.replaceFirst("(?i)^http:","https:"));
             if(!"https".equalsIgnoreCase(u.getScheme()) || h==null || u.getUserInfo()!=null || u.getPort()!=-1)return "";
             h=h.toLowerCase(Locale.ROOT);
-            if(!h.equals("pbs.twimg.com") && !h.equals("video.twimg.com") && !h.equals("i.ytimg.com") && !h.equals("i9.ytimg.com") && !h.endsWith(".xhscdn.com"))return "";
+            if(!h.equals("pbs.twimg.com") && !h.equals("video.twimg.com") && !h.equals("i.ytimg.com") && !h.equals("i9.ytimg.com") && !h.equals("ci.xiaohongshu.com") && !h.endsWith(".xhscdn.com"))return "";
             return u.toASCIIString();
         }catch(Exception e){return "";}
     }

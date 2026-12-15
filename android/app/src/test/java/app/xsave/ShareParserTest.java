@@ -37,7 +37,7 @@ public class ShareParserTest {
         assertEquals("AbCd_12-xyz",ShareParser.videoId(expected));
         assertTrue(ShareParser.isYoutube(expected));
         assertEquals(1,ShareParser.providerCount(expected));
-        assertEquals(3,ShareParser.providerCount("https://x.com/i/status/123456"));
+        assertEquals(4,ShareParser.providerCount("https://x.com/i/status/123456"));
     }
     @Test public void rejectsYoutubeSpoofsAndPlaylists(){
         for(String link:new String[]{"https://youtube.com.evil/watch?v=AbCd_12-xyz",

@@ -17,3 +17,5 @@
 可选外部服务：FxTwitter / FxEmbed 公共 API，文档 https://docs.fxembed.com/ ，服务源码 https://github.com/FxEmbed/FxEmbed 。该服务不随 APK 分发，也不由 XSave 控制；默认关闭，开启时在界面披露数据传输范围。
 发布衍生 APK 时，应同时提供相应源码、许可证与依赖构建信息，并遵守各组件的许可要求。
 
+
+VxTwitter 为独立选择的外部公共 API，默认关闭；文档与服务源码：https://github.com/dylanpdx/BetterTwitFix/blob/main/api.md 。服务端不随应用分发。本应用解析插件按公开响应结构自行实现，不读取账号或 Cookie。

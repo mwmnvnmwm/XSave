@@ -83,7 +83,7 @@ public final class ShareParser {
         return canonical!=null && canonical.startsWith("https://www.youtube.com/watch?v=");
     }
     public static int providerCount(String canonical) {
-        return isYoutube(canonical) || isXiaohongshu(canonical)?1:3;
+        return isYoutube(canonical) || isXiaohongshu(canonical)?1:4;
     }
     public static boolean isXiaohongshu(String canonical) {
         return canonical!=null && (canonical.startsWith("https://www.xiaohongshu.com/explore/") || canonical.startsWith("https://xhslink.com/"));

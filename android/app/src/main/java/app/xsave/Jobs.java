@@ -15,6 +15,8 @@ final class Jobs {
     static final class Job {
         String id, url, state="queued", message="等待下载", detail="";
         String title="", author="", thumbnail="";
+        String mediaType="video";
+        List<String> imageKeys=new ArrayList<>();
         int progress=-1, videoCount=0;
         JSONArray options=new JSONArray();JSONObject selection=new JSONObject();
         long created=System.currentTimeMillis(), finished=0;
@@ -27,6 +29,7 @@ final class Jobs {
                  .put("detail",detail).put("progress",progress).put("created",created)
                  .put("finished",finished).put("title",title).put("author",author)
                  .put("thumbnail",thumbnail).put("videoCount",videoCount)
+                 .put("mediaType",mediaType).put("imageKeys",new JSONArray(imageKeys))
                  .put("options",options).put("selection",selection)
                  .put("uris",new JSONArray(uris)).put("names",new JSONArray(names));
             }catch(Exception e){throw new IllegalStateException(e);}
@@ -37,6 +40,8 @@ final class Jobs {
             j.id=o.optString("id");j.url=o.optString("url");j.state=o.optString("state","queued");
             j.message=o.optString("message");j.detail=o.optString("detail");
             j.title=o.optString("title");j.author=o.optString("author");j.thumbnail=o.optString("thumbnail");
+            j.mediaType=o.optString("mediaType","video");
+            JSONArray imageKeys=o.optJSONArray("imageKeys");if(imageKeys!=null)for(int i=0;i<imageKeys.length();i++)j.imageKeys.add(imageKeys.optString(i));
             j.options=o.optJSONArray("options");if(j.options==null)j.options=new JSONArray();
             j.selection=o.optJSONObject("selection");if(j.selection==null)j.selection=new JSONObject();
             j.progress=o.optInt("progress",-1);j.videoCount=o.optInt("videoCount",0);

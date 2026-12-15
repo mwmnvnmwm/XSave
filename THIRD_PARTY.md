@@ -21,3 +21,5 @@ FxTwitter 是可选外部 API，不随程序分发，也不由 XSave 控制。[�
 Qt 6.12 的 Windows 系统要求参见[官方支持平台](https://doc.qt.io/qt-6/supported-platforms.html)。本次在 Windows 10 22H2（19045）主机验证，未在独立 Windows 11 机器上运行。
 
 Windows 短链接预解析使用 Requests 2.34.2（Apache-2.0，https://github.com/psf/requests）、PySocks 1.7.1（BSD，https://github.com/Anorov/PySocks）、urllib3 2.8.0（MIT，https://github.com/urllib3/urllib3）、charset-normalizer 3.5.3（MIT，https://github.com/jawah/charset_normalizer）、idna 3.22（BSD，https://github.com/kjd/idna）和 certifi 2026.11.20（MPL-2.0，https://github.com/certifi/python-certifi）。原始许可证随 licenses/ 分发。
+
+VxTwitter 为独立选择的外部公共 API，默认关闭；文档与服务源码：https://github.com/dylanpdx/BetterTwitFix/blob/main/api.md 。服务端不随应用分发。本应用解析插件按公开响应结构自行实现，不读取账号或 Cookie。

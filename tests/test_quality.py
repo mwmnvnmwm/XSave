@@ -21,6 +21,12 @@ def fixture():
 
 
 class QualityTests(unittest.TestCase):
+    def test_vx_catalog_does_not_imply_complete_quality_list(self):
+        info={'id':'fixture','formats':[{'format_id':'vx-provided','url':'https://video.twimg.com/test.mp4','ext':'mp4','width':1280,'height':720}]}
+        group=choices([info])[0]
+        self.assertEqual(len(group['formats']),1)
+        self.assertIn('VxTwitter 单一格式',group['formats'][0]['label'])
+        self.assertIn('1280 × 720',group['formats'][0]['label'])
     def test_pause_queued_resume_and_delete_preserve_completed_media(self):
         with tempfile.TemporaryDirectory() as temp:
             store=Store(temp);job,_=store.add('https://x.com/i/status/123456789',temp)

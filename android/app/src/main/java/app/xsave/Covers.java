@@ -65,6 +65,18 @@ final class Covers {
         }catch(Exception ignored){}
         finally{try{reader.release();}catch(Exception ignored){}}
     }
+    static void fromImage(Context c,String id,File image){
+        if(file(c,id).isFile())return;
+        try{
+            BitmapFactory.Options options=new BitmapFactory.Options();options.inJustDecodeBounds=true;
+            BitmapFactory.decodeFile(image.getAbsolutePath(),options);
+            if(options.outWidth<=0 || options.outHeight<=0)return;
+            options.inSampleSize=1;
+            while(options.outWidth/options.inSampleSize>960 || options.outHeight/options.inSampleSize>720)options.inSampleSize*=2;
+            options.inJustDecodeBounds=false;Bitmap bitmap=BitmapFactory.decodeFile(image.getAbsolutePath(),options);
+            if(bitmap!=null)persist(c,id,bitmap);
+        }catch(Exception ignored){}
+    }
     static void bind(Context c,Jobs.Job job,ImageView view){
         String id=job.id;view.setTag(id);
         Bitmap cached=memory.get(id);

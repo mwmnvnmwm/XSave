@@ -13,6 +13,39 @@ from xsave.core import (Store, Downloader, Cancelled, parse_tweet, flatten_info,
 
 
 class CoreTests(unittest.TestCase):
+    def test_vx_is_independently_opt_in_and_only_runs_after_failures(self):
+        class Fail(Downloader):
+            def command(self,args,on_line=None,timeout=0):
+                self.calls.append(args);raise RuntimeError('fixture unavailable')
+        for fx,vx,expected in ((False,False,2),(True,False,3),(False,True,3),(True,True,4)):
+            with tempfile.TemporaryDirectory() as temp:
+                store=Store(temp)
+                self.assertFalse(store.settings()['vx_fallback'])
+                store.save_settings({'fallback':fx,'vx_fallback':vx})
+                job,_=store.add('https://x.com/i/status/123456789',temp)
+                dl=Fail(store);dl.calls=[];dl.run(job)
+                self.assertEqual(len(dl.calls),expected)
+                urls=[args[-1] for args in dl.calls]
+                self.assertEqual('xsave-fx:123456789' in urls,fx)
+                self.assertEqual('xsave-vx:123456789' in urls,vx)
+                if vx:self.assertEqual(urls[-1],'xsave-vx:123456789')
+                store.close()
+
+    def test_vx_never_runs_after_successful_primary_metadata(self):
+        class Good(Downloader):
+            def command(self,args,on_line=None,timeout=0):
+                self.calls.append(args)
+                return json.dumps({'id':'123456789','title':'Fixture','formats':[
+                    {'format_id':'http-1','url':'https://video.twimg.com/test.mp4','ext':'mp4','height':720,'width':1280}]})
+        with tempfile.TemporaryDirectory() as temp:
+            store=Store(temp);store.save_settings({'fallback':True,'vx_fallback':True})
+            job,_=store.add('https://x.com/i/status/123456789',temp)
+            dl=Good(store);dl.calls=[];dl.run(job)
+            self.assertEqual(len(dl.calls),1);self.assertEqual(store.get(job)['state'],'choosing');store.close()
+
+    def test_404_does_not_claim_post_deleted(self):
+        self.assertIn('不一定已删除',friendly_error('HTTP Error 404: Not Found'))
+
     def test_xiaohongshu_share_preserves_signed_parameters(self):
         note='0123456789abcdef01234567'
         share='62 【测试视频 - 作者 | 小红书】 😆 code 😆 https://www.xiaohongshu.com/discovery/item/'+note+'?source=webshare&xhsshare=pc_web&xsec_token=Ab+C%2Fde=&xsec_source=pc_share'
@@ -46,11 +79,11 @@ class CoreTests(unittest.TestCase):
             def command(self,args,on_line=None,timeout=0):
                 self.calls.append(args);raise RuntimeError('[XiaoHongShu] Unable to extract initial state')
         with tempfile.TemporaryDirectory() as temp:
-            store=Store(temp);store.save_settings({'fallback':True})
+            store=Store(temp);store.save_settings({'fallback':True,'vx_fallback':True})
             url='https://www.xiaohongshu.com/explore/0123456789abcdef01234567?xsec_token=fixture=&xsec_source=pc_share'
             job,_=store.add(url,temp);dl=Fail(store);dl.calls=[];dl.run(job)
-            self.assertEqual(len(dl.calls),1);self.assertEqual(dl.calls[0][-1],url)
-            self.assertIn('--no-playlist',dl.calls[0]);self.assertNotIn('--plugin-dirs',dl.calls[0])
+            self.assertEqual(len(dl.calls),1);self.assertEqual(dl.calls[0][-1],'xsave-xhs:'+url)
+            self.assertIn('--no-playlist',dl.calls[0]);self.assertIn('--plugin-dirs',dl.calls[0])
             self.assertIn('重新复制',store.get(job)['message']);store.close()
 
     def test_youtube_share_formats_are_single_video(self):
@@ -83,7 +116,7 @@ class CoreTests(unittest.TestCase):
                 self.calls.append(args)
                 raise RuntimeError('Sign in to confirm')
         with tempfile.TemporaryDirectory() as temp:
-            store=Store(temp);store.save_settings({'fallback':True})
+            store=Store(temp);store.save_settings({'fallback':True,'vx_fallback':True})
             job,_=store.add('https://www.youtube.com/watch?v=AbCd_12-xyz',temp)
             dl=Fail(store);dl.calls=[];dl.run(job)
             self.assertEqual(len(dl.calls),1)
@@ -129,7 +162,7 @@ class CoreTests(unittest.TestCase):
             for i in range(135):
                 job,_=store.add('https://x.com/i/status/'+str(1000000000+i),temp)
                 store.update(job,state='done',message='已保存')
-            store.save_settings({'fallback':True});store.close()
+            store.save_settings({'fallback':True,'vx_fallback':True});store.close()
             store=Store(temp);store.recover()
             self.assertTrue(store.settings()['fallback']);self.assertEqual(store.get(one)['state'],'interrupted')
             self.assertEqual(store.get(one)['cover'],'cover.jpg')
@@ -174,7 +207,7 @@ class CoreTests(unittest.TestCase):
             self.assertFalse(store.settings()['fallback'])
             job,_=store.add('https://x.com/i/status/123456789',root/'out');dl.run(job)
             self.assertEqual(store.get(job)['state'],'failed');self.assertEqual(len(dl.commands),2)
-            store.save_settings({'fallback':True});store.update(job,state='queued');dl.run(job)
+            store.save_settings({'fallback':True,'vx_fallback':True});store.update(job,state='queued');dl.run(job)
             self.assertEqual(store.get(job)['state'],'choosing')
             store.choose(job,{'1':'v1'});dl.run(job)
             result=store.get(job);self.assertEqual(result['state'],'done');self.assertEqual(result['source'],'FxTwitter')

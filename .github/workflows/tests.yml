@@ -35,3 +35,9 @@ jobs:
         run: python tests/test_ui.py
       - name: Android resolver regression tests
         run: python android/tests/test_fx_fallback.py
+      - name: VxTwitter resolver regression tests
+        run: python android/tests/test_vx_fallback.py
+      - name: Photo transfer regression tests
+        run: python tests/test_images.py
+      - name: XHS gallery extractor tests
+        run: python android/tests/test_xhs_gallery.py

@@ -16,6 +16,17 @@ app=QApplication.instance() or QApplication([]);app.setStyle('Fusion');app.setSt
 
 
 class UiTests(unittest.TestCase):
+    def test_image_history_uses_image_action_and_post_folder(self):
+        from unittest.mock import patch
+        folder=self.root/'photos'/'XiaoHongShu_0123456789abcdef01234567';folder.mkdir(parents=True)
+        file=folder/'001.jpg';file.write_bytes(b'fixture')
+        job,_=self.store.add('https://www.xiaohongshu.com/explore/0123456789abcdef01234567',self.root/'photos')
+        self.store.update(job,state='done',media_type='images',count=9,files=json.dumps([{'path':str(file),'source_name':'image-1'}]))
+        self.window.refresh();card=self.window.recent.cards[job]
+        self.assertEqual(card.buttons['play'].text(),'查看图片');self.assertIn('9 张图片',card.stamp.text())
+        with patch('xsave.ui.QDesktopServices.openUrl') as opened:
+            self.window.open_folder(job);self.assertEqual(Path(opened.call_args.args[0].toLocalFile()),folder)
+            self.window.open_video(job);self.assertEqual(Path(opened.call_args.args[0].toLocalFile()),file)
     def test_paste_xiaohongshu_share_text(self):
         url='https://www.xiaohongshu.com/discovery/item/0123456789abcdef01234567?source=webshare&xsec_token=fixture%2B=&xsec_source=pc_share'
         app.clipboard().setText('62 【视频标题 | 小红书】 😆 fixture 😆 '+url)
@@ -81,11 +92,17 @@ class UiTests(unittest.TestCase):
 
     def test_settings_persist_and_default_privacy(self):
         self.window.show_page(2);self.assertFalse(self.window.fallback.isChecked())
+        self.assertFalse(self.window.vx_fallback.isChecked())
         self.window.fallback.setChecked(True);self.window.proxy_mode.setCurrentIndex(self.window.proxy_mode.findData('manual'))
         self.window.proxy_input.setText('http://127.0.0.1:7890');self.window.save_settings()
         self.assertTrue(self.store.settings()['fallback']);self.assertEqual(self.store.settings()['proxy_mode'],'manual')
+        self.assertFalse(self.store.settings()['vx_fallback'])
         self.assertTrue(self.window.proxy_input.isEnabled())
         self.window.fallback.setChecked(False);self.window.save_settings();self.assertFalse(self.store.settings()['fallback'])
+        self.window.vx_fallback.setChecked(True);self.window.save_settings()
+        self.assertTrue(self.store.settings()['vx_fallback']);self.assertFalse(self.store.settings()['fallback'])
+        self.window.load_settings();self.assertTrue(self.window.vx_fallback.isChecked())
+        self.window.vx_fallback.setChecked(False);self.window.save_settings();self.assertFalse(self.store.settings()['vx_fallback'])
 
     def test_history_search_status_paging_and_plaintext_titles(self):
         for i in range(36):

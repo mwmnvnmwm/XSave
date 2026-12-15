@@ -91,12 +91,12 @@ public final class MainActivity extends Activity {
         historyLink.setOnClickListener(v->showHistory());nav.addView(historyLink);page.addView(nav);
         TextView eyebrow=text("随手收藏  /  原画质保存",12,MUTED,false); margin(page,eyebrow,7,26);
         TextView hero=text("看到喜欢的，\n分享就存好。",32,INK,true); hero.setLineSpacing(dp(4),1); page.addView(hero);
-        TextView desc=text("从 X、YouTube 或小红书 分享视频到 XSave，也可直接粘贴小红书的整段分享文字，选择画质后保存。",15,MUTED,false);
+        TextView desc=text("粘贴 X、YouTube 或小红书的分享链接。视频先选画质；小红书图文帖会按顺序逐张保存图片。",15,MUTED,false);
         desc.setLineSpacing(dp(4),1); margin(page,desc,13,20);
 
         LinearLayout entry=card(); page.addView(entry);
-        TextView pill=text("●  自选画质 · 保留原始音轨",12,GREEN,true); entry.addView(pill);
-        input=new EditText(this); input.setId(R.id.tweet_input); input.setHint("也可以在这里粘贴 X / YouTube / 小红书 视频链接");
+        TextView pill=text("●  视频自选画质 · 图文批量保存",12,GREEN,true); entry.addView(pill);
+        input=new EditText(this); input.setId(R.id.tweet_input); input.setHint("粘贴 X / YouTube 链接或小红书整段分享文字");
         input.setText(draft); input.setTextColor(INK); input.setTextSize(15); input.setSingleLine(false); input.setMaxLines(3);
         input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);
         input.setPadding(dp(13),dp(14),dp(13),dp(14)); input.setBackground(shape(0xFFF2F5F1,12));
@@ -108,7 +108,7 @@ public final class MainActivity extends Activity {
             if(cm.hasPrimaryClip() && cm.getPrimaryClip()!=null) input.setText(cm.getPrimaryClip().getItemAt(0).coerceToText(this));
             else toast("剪贴板没有内容");
         });
-        Button download=button("解析并选择画质   ↓",true);
+        Button download=button("解析链接   ↓",true);
         LinearLayout.LayoutParams dl=new LinearLayout.LayoutParams(0,dp(50),1); dl.leftMargin=dp(10); controls.addView(download,dl);
         download.setOnClickListener(v->enqueue(input.getText().toString(),null));
         entry.addView(controls);
@@ -130,7 +130,16 @@ public final class MainActivity extends Activity {
         fallbackRow.addView(fallbackToggle);page.addView(fallbackRow);
         TextView privacy=text("默认关闭。启用后，X 解析失败时会将推文编号发送给第三方 FxTwitter；对方也能看到请求 IP。视频仍从 X 的 CDN 下载，无需提供 X 账号。",12,MUTED,false);
         privacy.setLineSpacing(dp(3),1);margin(page,privacy,0,14);
-        TextView folder=text("保存位置  ·  相册 / Movies / XSave",12,MUTED,false); page.addView(folder);
+        LinearLayout vxRow=row();vxRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView vxLabel=text("备用解析（VxTwitter）",14,INK,true);vxLabel.setGravity(Gravity.CENTER_VERTICAL);
+        vxRow.addView(vxLabel,new LinearLayout.LayoutParams(0,dp(54),1));
+        Switch vxToggle=new Switch(this);vxToggle.setContentDescription("备用解析（VxTwitter）");
+        vxToggle.setChecked(VxFallback.enabled(this));
+        vxToggle.setOnCheckedChangeListener((button,checked)->VxFallback.setEnabled(this,checked));
+        vxRow.addView(vxToggle);page.addView(vxRow);
+        TextView vxPrivacy=text("独立开关，默认关闭。启用后，前面的可用接口均失败时，将推文编号发送给 api.vxtwitter.com，对方可见请求 IP；不发送账号、Cookie 或历史。视频仍来自 X CDN。通常只返回一个格式，画质列表会明确标注。",12,MUTED,false);
+        vxPrivacy.setLineSpacing(dp(3),1);margin(page,vxPrivacy,0,14);
+        TextView folder=text("保存位置 · 视频 Movies/XSave · 图片 Pictures/XSave",12,MUTED,false); page.addView(folder);
 
         LinearLayout background=card();margin(page,background,16,0);
         background.addView(text("后台下载",16,INK,true));
@@ -151,8 +160,8 @@ public final class MainActivity extends Activity {
         TextView note=text("平台接口变化导致下载失败时，可更新引擎后重试。\n请确保手机网络能够访问对应视频平台。",12,MUTED,false);
         note.setLineSpacing(dp(3),1); page.addView(note);
         TextView about=text("使用说明与开源信息",12,GREEN,true); about.setPadding(0,dp(18),0,dp(12));
-        about.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("XSave 1.4.1")
-            .setMessage("使用方法\n在 X、YouTube 或小红书 中点分享 → 更多应用 → XSave。也支持 Shorts 短视频链接。小红书可在帖子中复制链接，再将整段分享文字粘贴到首页，无需手动删除标题或表情。\n\n同一推文的多个视频会全部下载。YouTube 仅下载分享的单个视频，不下载整个播放列表。画质按分辨率、帧率、码率选择，不重新压缩。\n\n支持 Android 10 及以上。当前不导入登录凭据，不支持私密推文和直播。\n\n默认直接连接对应视频平台。开启备用解析后，X 解析失败时会向 api.fxtwitter.com 发送推文编号，对方可见请求 IP；视频仍从 X 的 CDN 下载。可在首页随时关闭，关闭后不发起新的备用解析请求。第三方服务可能暂时不可用或缺少部分格式，最高画质以实际返回的格式为准。\n\n无自建服务器、广告或统计。更新引擎时连接 GitHub。请仅保存你有权下载的内容。\n\n开源组件：yt-dlp、youtubedl-android、FFmpeg。应用源码与许可证随安装包提供，详见项目 THIRD_PARTY.md。")
+        about.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("XSave 1.5.0")
+            .setMessage("使用方法\n在 X、YouTube 或小红书 中点分享 → 更多应用 → XSave。也支持 Shorts 短视频链接。小红书可在帖子中复制链接，再将整段分享文字粘贴到首页，无需手动删除标题或表情。小红书图文帖会按顺序逐张保存图片，不生成 ZIP；视频封面不会当作图集。\n\n同一推文的多个视频会全部下载。YouTube 仅下载分享的单个视频，不下载整个播放列表。画质按分辨率、帧率、码率选择，不重新压缩。\n\n支持 Android 10 及以上。当前不导入登录凭据，不支持私密推文和直播。\n\n默认直接连接对应视频平台。分别开启 FxTwitter / VxTwitter 备用解析后，X 解析失败时会向对应第三方发送推文编号，对方可见请求 IP；视频仍从 X 的 CDN 下载。可在首页随时关闭，关闭后不发起新的备用解析请求。第三方服务可能暂时不可用或缺少部分格式，最高画质以实际返回的格式为准。\n\n无自建服务器、广告或统计。更新引擎时连接 GitHub。请仅保存你有权下载的内容。\n\n开源组件：yt-dlp、youtubedl-android、FFmpeg。应用源码与许可证随安装包提供，详见项目 THIRD_PARTY.md。")
             .setPositiveButton("知道了",null).show());
         page.addView(about);
         setContentView(scroll);
@@ -179,7 +188,7 @@ public final class MainActivity extends Activity {
     }
     private void enqueue(String text,String retry) {
         String url=DownloadService.UPDATE.equals(text)?text:ShareParser.parse(text);
-        if(url==null) { toast("请分享或粘贴 X / YouTube / 小红书 的完整视频链接"); return; }
+        if(url==null) { toast("请分享或粘贴 X / YouTube / 小红书 的完整帖子链接"); return; }
         if(retry==null && Jobs.hasActive(this,url)){toast("这条任务已在下载队列中");return;}
         Intent service=new Intent(this,DownloadService.class).putExtra("url",url);
         if(retry!=null) service.putExtra("retry",retry);
@@ -269,10 +278,10 @@ public final class MainActivity extends Activity {
             LinearLayout top=row();
             if(!update){
                 FrameLayout preview=new FrameLayout(this);preview.setBackground(shape(0xFFE5ECE4,12));preview.setClipToOutline(true);
-                TextView placeholder=text("视频封面",12,MUTED,false);placeholder.setGravity(Gravity.CENTER);
+                TextView placeholder=text("封面",12,MUTED,false);placeholder.setGravity(Gravity.CENTER);
                 preview.addView(placeholder,new FrameLayout.LayoutParams(-1,-1));
                 ImageView cover=new ImageView(this);cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
-                cover.setContentDescription(title+"的视频封面");preview.addView(cover,new FrameLayout.LayoutParams(-1,-1));
+                cover.setContentDescription(title+"的封面");preview.addView(cover,new FrameLayout.LayoutParams(-1,-1));
                 LinearLayout.LayoutParams thumb=new LinearLayout.LayoutParams(dp(96),dp(80));thumb.rightMargin=dp(12);top.addView(preview,thumb);
                 Covers.bind(this,job,cover);
                 if(!job.uris.isEmpty())preview.setOnClickListener(v->openVideos(job));
@@ -281,7 +290,7 @@ public final class MainActivity extends Activity {
             TextView heading=text(title,14,INK,true);heading.setMaxLines(3);heading.setEllipsize(android.text.TextUtils.TruncateAt.END);
             summary.addView(heading);
             if(!job.author.isEmpty())margin(summary,text(job.author,12,MUTED,false),5,0);
-            if(job.videoCount>1)margin(summary,text(job.videoCount+" 个视频",12,GREEN,true),4,0);
+            if(job.videoCount>1)margin(summary,text(job.videoCount+(job.mediaType.equals("images")?" 张图片":" 个视频"),12,GREEN,true),4,0);
             c.addView(top);
             int color=job.state.equals("failed")?0xFFAA4937:GREEN;
             TextView status=text(job.message,14,color,false);status.setLineSpacing(dp(3),1);margin(c,status,10,5);
@@ -302,16 +311,16 @@ public final class MainActivity extends Activity {
             }
             else if(!job.state.equals("done"))addAction(actions,"重试",()->enqueue(job.url,job.id));
             addAction(actions,"删除",()->new AlertDialog.Builder(this).setTitle("删除任务")
-                .setMessage("删除此任务的记录和未完成缓存？已保存的视频会保留。")
+                .setMessage("删除此任务的记录和未完成缓存？已保存的图片和视频会保留。")
                 .setNegativeButton("保留",null).setPositiveButton("删除",(d,w)->controlTask(job,"delete")).show());
-            if(!job.uris.isEmpty())addAction(actions,"查看视频",()->openVideos(job));
+            if(!job.uris.isEmpty())addAction(actions,job.mediaType.equals("images")?"查看图片":"查看视频",()->openVideos(job));
             if(!update)addAction(actions,"原链接",()->{
                 // Prefer a web browser to avoid sending this link back to our own share activity.
                 Intent web=new Intent(Intent.ACTION_VIEW,Uri.parse(job.url)).addCategory(Intent.CATEGORY_BROWSABLE);
                 Intent browser=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_BROWSER);
                 web.setSelector(browser);
                 try{startActivity(web);}catch(Exception e){
-                    getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("视频链接",job.url));toast("已复制原链接");
+                    getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("帖子链接",job.url));toast("已复制原链接");
                 }
             });
             c.addView(actions);
@@ -375,14 +384,15 @@ public final class MainActivity extends Activity {
     @Override protected void onDestroy(){if(qualityDialog!=null)qualityDialog.dismiss();super.onDestroy();}
 
     private void openVideos(Jobs.Job job){
-        if(job.uris.size()==1)openVideo(job.uris.get(0));
-        else new AlertDialog.Builder(this).setTitle("已保存的视频")
-            .setItems(job.names.toArray(new String[0]),(d,which)->openVideo(job.uris.get(which))).show();
+        String mime=job.mediaType.equals("images")?"image/*":"video/*";
+        if(job.uris.size()==1)openVideo(job.uris.get(0),mime);
+        else new AlertDialog.Builder(this).setTitle(job.mediaType.equals("images")?"已保存的图片":"已保存的视频")
+            .setItems(job.names.toArray(new String[0]),(d,which)->openVideo(job.uris.get(which),mime)).show();
     }
-    private void openVideo(String uri) {
-        try { startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(uri),"video/*")
+    private void openVideo(String uri,String mime) {
+        try { startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(uri),mime)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)); }
-        catch(Exception e) { toast("找不到视频或播放器，请从相册查看 XSave 文件夹"); }
+        catch(Exception e) { toast("找不到文件或查看应用，请从相册查看 XSave 文件夹"); }
     }
     private void addAction(LinearLayout row,String label,Runnable action) {
         TextView v=text(label,13,GREEN,true); v.setGravity(Gravity.CENTER);

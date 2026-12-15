@@ -19,6 +19,7 @@ import uuid
 from . import VERSION
 from .quality import choices, selected_info
 from .xhs import resolve_share
+from . import images as photo
 
 ACTIVE = ('queued', 'resolving', 'downloading', 'saving')
 RESOURCE_ROOT = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parents[1]))
@@ -101,7 +102,7 @@ def file_prefix(url):
 
 
 def providers(url):
-    return ('YouTube',) if is_youtube(url) else ('小红书',) if is_xiaohongshu(url) else ('X', 'X Syndication', 'FxTwitter')
+    return ('YouTube',) if is_youtube(url) else ('小红书',) if is_xiaohongshu(url) else ('X', 'X Syndication', 'FxTwitter', 'VxTwitter')
 
 
 def flatten_info(info):
@@ -129,7 +130,7 @@ def safe_thumbnail(url):
     try:
         p = urllib.parse.urlsplit(url or '')
         host = p.hostname or ''
-        allowed = host in ('pbs.twimg.com', 'video.twimg.com', 'i.ytimg.com', 'i9.ytimg.com') or host.endswith('.xhscdn.com')
+        allowed = host in ('pbs.twimg.com', 'video.twimg.com', 'i.ytimg.com', 'i9.ytimg.com', 'ci.xiaohongshu.com') or host.endswith('.xhscdn.com')
         return p.scheme == 'https' and allowed and not p.username and not p.password and p.port in (None, 443)
     except ValueError:
         return False
@@ -180,6 +181,8 @@ def friendly_error(detail):
         return '平台要求登录、验证或内容受限；当前应用使用匿名访问'
     if '403' in text:
         return '服务器拒绝了请求（403），请查看失败详情'
+    if '404' in text:
+        return '当前接口未返回内容（404），不一定已删除；也可能是可见性限制或接口暂时不可用'
     return '下载未完成，请查看详情或重试'
 
 
@@ -204,14 +207,14 @@ class Store:
             CREATE INDEX IF NOT EXISTS jobs_created ON jobs(created DESC);
         ''')
         columns = {r[1] for r in self.db.execute('PRAGMA table_info(jobs)')}
-        for name, default in (('options','[]'),('selection','{}')):
+        for name, default in (('options','[]'),('selection','{}'),('media_type','video')):
             if name not in columns:
                 self.db.execute(f"ALTER TABLE jobs ADD COLUMN {name} TEXT NOT NULL DEFAULT '{default}'")
         self.db.commit()
 
     def settings(self):
         with self.lock:
-            values = {'output_dir': str(Path.home() / 'Videos' / 'XSave'), 'fallback': False,
+            values = {'output_dir': str(Path.home() / 'Videos' / 'XSave'), 'fallback': False, 'vx_fallback': False,
                       'proxy_mode': 'system', 'proxy_url': ''}
             values.update({r['key']: json.loads(r['value']) for r in self.db.execute('SELECT * FROM settings')})
             return values
@@ -241,7 +244,7 @@ class Store:
             return dict(row) if row else None
 
     def update(self, job_id, **values):
-        allowed = {'state','title','author','message','detail','progress','cover','count','source','finished','files','options','selection'}
+        allowed = {'state','title','author','message','detail','progress','cover','count','source','finished','files','options','selection','media_type'}
         if not values or not set(values) <= allowed:
             raise ValueError('Invalid job update')
         with self.lock, self.db:
@@ -429,11 +432,13 @@ class Downloader:
             output.mkdir(parents=True, exist_ok=True)
             if min(shutil.disk_usage(folder).free, shutil.disk_usage(output).free) < 100*1024*1024:
                 raise OSError('磁盘空间不足 100 MB')
-            videos, provider = None, ''
+            videos, provider, image_info = None, '', None
             for source in providers(job['url']):
                 self.check()
                 if source == 'FxTwitter' and not self.store.settings().get('fallback', False):
-                    break
+                    continue
+                if source == 'VxTwitter' and not self.store.settings().get('vx_fallback', False):
+                    continue
                 self.set(job_id, state='resolving', message='正在解析可用画质 · ' + source, progress=-1)
                 args = self.base_command(settings) + ['--no-playlist' if is_youtube(job['url']) or is_xiaohongshu(job['url']) else '--yes-playlist', '--skip-download', '--dump-single-json']
                 url = job['url']
@@ -442,24 +447,35 @@ class Downloader:
                 elif source == 'FxTwitter':
                     args += ['--plugin-dirs', str(self.resources/'plugins')]
                     url = 'xsave-fx:' + job['url'].rsplit('/', 1)[-1]
+                elif source == 'VxTwitter':
+                    args += ['--plugin-dirs', str(self.resources/'plugins')]
+                    url = 'xsave-vx:' + job['url'].rsplit('/', 1)[-1]
                 try:
                     url = resolve_share(url, proxy_value(settings), parse_video, self.check)
+                    if source == '小红书':
+                        args += ['--plugin-dirs', str(self.resources/'plugins')]
+                        url = 'xsave-xhs:' + url
                     raw = self.command(args + [url], timeout=180)
                     line = next((line for line in reversed(raw.splitlines()) if line.lstrip().startswith('{')), None)
                     if not line:
                         raise ValueError(raw[-5000:] or '接口未返回视频信息')
-                    videos = flatten_info(json.loads(line)); provider = source
+                    info = json.loads(line)
+                    if source == '小红书' and info.get('xsave_media_type') == 'images':
+                        photo.catalog(info);image_info = info;provider = source;break
+                    videos = flatten_info(info); provider = source
                     break
                 except Cancelled:
                     raise
                 except Exception as error:
                     attempts.append(source + '\n' + str(error)[-5000:])
+            if image_info is not None:
+                stage = '下载图片';self.download_images(job, image_info, folder, settings);return
             if not videos:
                 raise RuntimeError('\n\n'.join(attempts) or '解析接口未返回视频信息')
             first = videos[0]
             if any(v.get('is_live') or v.get('live_status') in ('is_live', 'is_upcoming') for v in videos):
                 raise ValueError('当前不支持正在直播或尚未开始的视频，请在直播结束后重试')
-            self.set(job_id, title=str(first.get('title') or '')[:350], author=str(first.get('uploader') or ''),
+            self.set(job_id, media_type='video', title=str(first.get('title') or '')[:350], author=str(first.get('uploader') or ''),
                      count=len(videos), source=provider, message='解析成功，准备下载', detail='')
             cover = self.cover_from_url(first.get('thumbnail'), job_id, settings)
             if cover:
@@ -547,20 +563,52 @@ class Downloader:
                     pass  # Completed media must stay successful if temporary cleanup fails.
         except Cancelled:
             saved = json.loads(self.store.get(job_id)['files'])
-            self.set(job_id, state='paused' if self.pausing.is_set() else 'cancelled', message=('已暂停，可继续' if self.pausing.is_set() else '已取消') + (f'，已保留 {len(saved)} 个视频' if saved else ''), progress=-1, finished=0 if self.pausing.is_set() else time.time())
+            self.set(job_id, state='paused' if self.pausing.is_set() else 'cancelled', message=('已暂停，可继续' if self.pausing.is_set() else '已取消') + (f'，已保留 {len(saved)} 个文件' if saved else ''), progress=-1, finished=0 if self.pausing.is_set() else time.time())
         except Exception as error:
             saved = json.loads(self.store.get(job_id)['files'])
             detail = f'XSave Windows {VERSION}\n{job["url"]}\n阶段：{stage}\n匿名访问，不读取浏览器账号\n\n'
             if stage != '解析' and attempts:
                 detail += '\n\n'.join(attempts) + '\n\n'
             detail += str(error)[-16000:]
-            message = friendly_error(error) + (f'（已保留 {len(saved)} 个视频）' if saved else '')
+            message = friendly_error(error) + (f'（已保留 {len(saved)} 个文件）' if saved else '')
             self.set(job_id, state='failed', message=message, detail=detail, progress=-1, finished=time.time())
         finally:
             with self.process_lock:
                 if self.deleting.is_set():
                     self.remove_job(job_id)
                 self.current = None
+
+    def download_images(self, job, info, folder, settings):
+        note_id, images = photo.catalog(info)
+        job_id = job['id'];output = Path(job['output_dir']) / ('XiaoHongShu_' + note_id)
+        output.mkdir(parents=True, exist_ok=True)
+        self.set(job_id, media_type='images', title=str(info.get('title') or '')[:350],
+                 author=str(info.get('uploader') or ''), count=len(images), source='小红书', options='[]', selection='{}', detail='')
+        cover = self.cover_from_url(info.get('thumbnail'), job_id, settings)
+        if cover:self.set(job_id, cover=str(cover))
+        saved = json.loads(job['files'])
+        for index, item in enumerate(images):
+            self.check()
+            source_name = 'image-' + item['key']
+            if any(f['source_name'] == source_name and Path(f['path']).is_file() for f in saved):continue
+            self.set(job_id, state='downloading', progress=index*100/len(images), message=f'正在下载图片 {index+1} / {len(images)}')
+            last = [0.0]
+            def progress(count, total):
+                if time.monotonic() - last[0] > 0.5:
+                    last[0] = time.monotonic()
+                    value = (index + (min(1, count/total) if total else 0))*100/len(images)
+                    self.set(job_id, progress=value, message=f'正在下载图片 {index+1} / {len(images)}')
+            image = photo.download(item, folder/'images', proxy_value(settings), self.check, progress)
+            self.check()
+            self.set(job_id, state='saving', message=f'正在保存图片 {index+1} / {len(images)}')
+            destination = publish_file(image, output, f"{index+1:03d}.{photo.image_type(image)}", self.check)
+            saved.append({'path':str(destination), 'source_name':source_name, 'quality':'图片', 'kind':'image'})
+            self.set(job_id, files=json.dumps(saved, ensure_ascii=False))
+        self.check()
+        self.set(job_id, state='done', message=f'已保存 {len(images)} 张图片', progress=100, finished=time.time(), detail='')
+        if folder.parent.resolve() == (self.store.root/'staging').resolve() and folder.name == job_id:
+            try:shutil.rmtree(folder)
+            except OSError:pass
 
     def cover_from_url(self, url, job_id, settings):
         url = thumbnail_url(url)

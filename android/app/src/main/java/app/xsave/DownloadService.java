@@ -137,9 +137,10 @@ public class DownloadService extends Service {
                 String detail=e instanceof DownloadErrors.AttemptsFailed
                     ? ((DownloadErrors.AttemptsFailed)e).details : String.valueOf(e.getMessage());
                 String engine=YoutubeDL.getInstance().versionName(this);
-                job.detail="XSave 1.4.1 · 匿名访问（未读取平台账号）"
+                job.detail="XSave 1.5.0 · 匿名访问（未读取平台账号）"
                     +"\n链接："+job.url+"\n引擎："+(engine==null?"内置 2026.12.06":engine)
-                    +"\n备用解析（仅 X）："+(FxFallback.enabled(this)?"已启用 FxTwitter":"未启用")+"\n\n"+detail;
+                    +"\n备用解析（仅 X）：FxTwitter "+(FxFallback.enabled(this)?"已启用":"未启用")
+                    +"；VxTwitter "+(VxFallback.enabled(this)?"已启用":"未启用")+"\n\n"+detail;
                 String message=DownloadErrors.friendly(e.getMessage());
                 if(ShareParser.isXiaohongshu(job.url) && DownloadErrors.xiaohongshuLinkError(e.getMessage()))
                     message="小红书帖子暂时无法解析，请从帖子重新复制完整分享链接，确认是可访问的视频帖子后重试";
@@ -161,7 +162,7 @@ public class DownloadService extends Service {
         }catch(Exception e){set(job,"failed","无法清理任务缓存，请重试删除",-1);}
     }
     private String savedSuffix(Jobs.Job j) {
-        return j.uris.isEmpty() ? "" : "（已保留 "+j.uris.size()+" 个视频）";
+        return j.uris.isEmpty() ? "" : "（已保留 "+j.uris.size()+" 个文件）";
     }
     private void download(Jobs.Job job,Token token) throws Exception {
         File base=getExternalFilesDir("staging");
@@ -172,11 +173,12 @@ public class DownloadService extends Service {
         File completed=new File(folder,"completed.txt");
         Exception failure=null;
         List<String> attempts=new ArrayList<>();
-        boolean usedFallback=false;
+        String usedFallback="";
         for(int attempt=0;attempt<ShareParser.providerCount(job.url);attempt++) {
             check(token);
-            if(attempt==2 && !FxFallback.enabled(this))break;
-            set(job,"running",attempt==0 ? "正在解析可用画质" : attempt==1 ? "正在尝试 X 备用接口" : "正在通过 FxTwitter 解析",-1);
+            if(attempt==2 && !FxFallback.enabled(this))continue;
+            if(attempt==3 && !VxFallback.enabled(this))continue;
+            set(job,"running",attempt==0 ? "正在解析可用画质" : attempt==1 ? "正在尝试 X 备用接口" : attempt==2?"正在通过 FxTwitter 解析":"正在通过 VxTwitter 解析",-1);
             long[] last={0};
             String stage="解析视频信息";
             try {
@@ -199,7 +201,7 @@ public class DownloadService extends Service {
                     }
                     return Unit.INSTANCE;
                 });
-                usedFallback=attempt==2;
+                usedFallback=attempt==2?"FxTwitter":attempt==3?"VxTwitter":"";
                 failure=null; break;
             } catch(Exception e) {
                 check(token);
@@ -230,12 +232,15 @@ public class DownloadService extends Service {
         }
         if(failure!=null) throw new DownloadErrors.AttemptsFailed(failure,attempts);
         String selectedQuality=files.size()==1 ? quality(folder,files.get(0)) : " · 所选画质";
-        set(job,"done","已保存 "+job.uris.size()+" 个视频"+selectedQuality+(usedFallback?" · FxTwitter 解析":""),100);
+        set(job,"done","已保存 "+job.uris.size()+" 个视频"+selectedQuality+(usedFallback.isEmpty()?"":" · "+usedFallback+" 解析"),100);
         deleteLocal(folder);
     }
     private File resolve(Jobs.Job job,File folder,int attempt,Token token) throws Exception {
         JSONObject info=fetchMetadata(job.url,attempt,token.processId);
         check(token);
+        if(ShareParser.isXiaohongshu(job.url) && "images".equals(info.optString("xsave_media_type"))){
+            downloadImages(job,folder,info,token);return null;
+        }
         if(info.optBoolean("is_live") || "is_upcoming".equals(info.optString("live_status")))
             throw new IOException("当前不支持正在直播或尚未开始的视频，请在直播结束后重试");
         VideoMetadata metadata=VideoMetadata.parse(info);
@@ -259,15 +264,45 @@ public class DownloadService extends Service {
             if(destroyed || Thread.currentThread().isInterrupted())throw new InterruptedIOException("已取消");
             for(Token token:tokens.values())if(token.processId.equals(processId))check(token);
         });
-        YoutubeDLRequest request=new YoutubeDLRequest(attempt==2?"xsave-fx:"+ShareParser.tweetId(url):url);
+        YoutubeDLRequest request=new YoutubeDLRequest(ShareParser.isXiaohongshu(url)?"xsave-xhs:"+url:attempt==3?"xsave-vx:"+ShareParser.tweetId(url):attempt==2?"xsave-fx:"+ShareParser.tweetId(url):url);
         request.addCommands(Arrays.asList("--ignore-config","--no-cache-dir",ShareParser.providerCount(url)==1?"--no-playlist":"--yes-playlist",
             "--skip-download","--dump-single-json","--socket-timeout","25","--retries","2"));
+        if(ShareParser.isXiaohongshu(url))request.addOption("--plugin-dirs",XhsGallery.install(this).getAbsolutePath());
         if(attempt==1)request.addOption("--extractor-args","twitter:api=syndication");
         if(attempt==2) {
             if(!FxFallback.enabled(this))throw new IOException("备用解析未启用");
             request.addOption("--plugin-dirs",FxFallback.install(this).getAbsolutePath());
         }
+        if(attempt==3) {
+            if(!VxFallback.enabled(this))throw new IOException("VxTwitter 备用解析未启用");
+            request.addOption("--plugin-dirs",VxFallback.install(this).getAbsolutePath());
+        }
         return new JSONObject(YoutubeDL.getInstance().execute(request,processId,null).getOut());
+    }
+    private void downloadImages(Jobs.Job job,File folder,JSONObject info,Token token) throws Exception {
+        JSONArray images=XhsGallery.images(info);String noteId=info.getString("id");
+        job.mediaType="images";job.videoCount=images.length();job.title=info.optString("title");job.author=info.optString("uploader");
+        job.thumbnail=VideoMetadata.safeThumbnail(info.optString("thumbnail"));job.options=new JSONArray();job.selection=new JSONObject();
+        saveProgress(job);Covers.request(this,job);
+        for(int i=0;i<images.length();i++){
+            check(token);JSONObject image=images.getJSONObject(i);final int index=i;
+            String key=String.format(Locale.ROOT,"%03d-%s",i+1,image.getString("key"));
+            if(job.imageKeys.contains(key))continue;
+            set(job,"running","正在下载图片 "+(i+1)+" / "+images.length(),i*100/images.length());
+            long[] last={0};
+            File file=ImageTransfer.download(image.getString("url"),new File(folder,"images"),key,()->check(token),(bytes,total)->{
+                long now=System.currentTimeMillis();if(now-last[0]>700){
+                    last[0]=now;double part=total>0?Math.min(1,(double)bytes/total):0;
+                    set(job,"running","正在下载图片 "+(index+1)+" / "+images.length(),(int)((index+part)*100/images.length()));
+                }
+            });
+            check(token);String ext=ImageTransfer.imageType(file);Covers.fromImage(this,job.id,file);
+            String name=String.format(Locale.ROOT,"XiaoHongShu_%s_%03d.%s",noteId,i+1,ext);
+            set(job,"running","正在保存图片 "+(i+1)+" / "+images.length(),(i+1)*100/images.length());
+            Uri uri=MediaPublisher.publishImage(this,file,name,()->token.get() || destroyed);
+            job.uris.add(uri.toString());job.names.add(name);job.imageKeys.add(key);saveProgress(job);
+        }
+        check(token);set(job,"done","已保存 "+images.length()+" 张图片 · Pictures/XSave",100);deleteLocal(folder);
     }
     private static List<File> completedFiles(File folder,File log) throws IOException {
         List<File> result=new ArrayList<>();

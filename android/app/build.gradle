@@ -9,8 +9,8 @@ android {
         applicationId 'app.xsave'
         minSdk 29
         targetSdk 35
-        versionCode 8
-        versionName '1.4.1'
+        versionCode 10
+        versionName '1.5.0'
     }
     signingConfigs {
         local {

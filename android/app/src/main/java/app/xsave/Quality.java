@@ -32,6 +32,7 @@ final class Quality {
     private static String label(JSONObject f,JSONObject info) throws JSONException {
         List<String> parts=new ArrayList<>();int w=f.optInt("width"),h=f.optInt("height");
         parts.add(w>0 && h>0?w+" × "+h:f.optString("format_note","分辨率未知"));
+        if("vx-provided".equals(f.optString("format_id")))parts.add("VxTwitter 单一格式");
         if("XiaoHongShu".equals(info.optString("extractor_key")) && f.optString("format_id").matches("[0-9]{1,6}"))
             parts.add("线路 "+(Integer.parseInt(f.getString("format_id"))+1));
         if(f.optDouble("fps",0)>0)parts.add(String.format(Locale.ROOT,"%.0f 帧/秒",f.optDouble("fps")));

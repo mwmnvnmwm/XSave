@@ -144,12 +144,13 @@ class JobCard(QFrame):
         self.title.setText(title[:76]+('…' if len(title)>76 else ''));self.title.setToolTip(title)
         self.author.setText(job['author'] or '视频收藏');self.status.setText(job['message'])
         self.status.setStyleSheet('color:#a2543e;' if job['state'] in ('failed','interrupted') else 'color:#28694e;')
-        self.stamp.setText(time.strftime('%Y-%m-%d %H:%M',time.localtime(job['created'])) + (f"  ·  {job['count']} 个视频" if job['count']>1 else ''))
+        self.stamp.setText(time.strftime('%Y-%m-%d %H:%M',time.localtime(job['created'])) + (f"  ·  {job['count']}" + (' 张图片' if job.get('media_type')=='images' else ' 个视频') if job['count']>1 else ''))
         self.source.setText(job['source'])
         active=job['state'] in ACTIVE;self.progress.setVisible(active)
         if job['progress']<0:self.progress.setRange(0,0)
         else:self.progress.setRange(0,100);self.progress.setValue(int(job['progress']))
         files=json.loads(job['files'])
+        self.buttons['play'].setText('查看图片' if job.get('media_type')=='images' else '播放视频')
         self.buttons['play'].setVisible(bool(files));self.buttons['folder'].setVisible(bool(files))
         self.buttons['pause'].setVisible(active)
         self.buttons['resume'].setVisible(job['state']=='paused')
@@ -171,7 +172,7 @@ class JobList(QWidget):
         scroll=QScrollArea();scroll.setWidgetResizable(True);layout.addWidget(scroll)
         self.content=QWidget();self.content.setStyleSheet('background:transparent;');scroll.setWidget(self.content)
         self.items=QVBoxLayout(self.content);self.items.setContentsMargins(0,0,7,0);self.items.setSpacing(10);self.items.setAlignment(Qt.AlignmentFlag.AlignTop)
-        self.empty=label('还没有下载任务\n粘贴一条 X、YouTube 或小红书 视频链接，开始你的第一份收藏。','muted',True)
+        self.empty=label('还没有下载任务\n粘贴一条 X、YouTube 链接或小红书帖子，开始你的第一份收藏。','muted',True)
         self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter);self.empty.setMinimumHeight(150);self.items.addWidget(self.empty)
 
     def refresh(self,jobs,history=False):
@@ -184,14 +185,14 @@ class JobList(QWidget):
         else:
             for job in jobs:self.cards[job['id']].update_job(job)
         self.empty.setVisible(not jobs)
-        self.empty.setText('没有符合条件的历史记录' if history else '还没有下载任务\n粘贴一条 X、YouTube 或小红书 视频链接，开始你的第一份收藏。')
+        self.empty.setText('没有符合条件的历史记录' if history else '还没有下载任务\n粘贴一条 X、YouTube 链接或小红书帖子，开始你的第一份收藏。')
 
 
 class MainWindow(QMainWindow):
     def __init__(self,store,start_worker=True):
         super().__init__();self.store=store;self.worker=QueueWorker(store);self.history_limit=30;self.exiting=False
         self.auto_prompt=start_worker;self.prompted=set();self.quality_dialog_open=False
-        self.setWindowTitle('XSave · X / YouTube / 小红书 视频下载');self.setWindowIcon(app_icon());self.resize(1120,830);self.setMinimumSize(930,690)
+        self.setWindowTitle('XSave · X / YouTube / 小红书 视频与图片下载');self.setWindowIcon(app_icon());self.resize(1120,830);self.setMinimumSize(930,690)
         self.setAcceptDrops(True)
         central=QWidget();central.setObjectName('main');self.setCentralWidget(central)
         root=QHBoxLayout(central);root.setContentsMargins(0,0,0,0);root.setSpacing(0)
@@ -199,7 +200,7 @@ class MainWindow(QMainWindow):
         left=QVBoxLayout(side);left.setContentsMargins(20,32,20,24);left.setSpacing(8)
         left.addWidget(label('↓  XSave','brand'));left.addWidget(label('YOUR MOMENTS, SAVED.','brandSub'));left.addSpacing(40)
         self.nav=[]
-        for index,title in enumerate(('↓   视频下载','▤   下载历史','⚙   设置')):
+        for index,title in enumerate(('↓   下载任务','▤   下载历史','⚙   设置')):
             item=button(title,lambda checked=False,i=index:self.show_page(i),'nav');item.setCheckable(True);left.addWidget(item);self.nav.append(item)
         left.addStretch();self.total_label=label('本机收藏','sidebarFoot');left.addWidget(self.total_label)
         left.addWidget(label('最高可用画质\n原始音轨 · 本地保存','sidebarFoot',True));left.addSpacing(16)
@@ -213,7 +214,7 @@ class MainWindow(QMainWindow):
         self.worker.completed.connect(self.on_completed)
         self.worker.fatal.connect(lambda e:QMessageBox.critical(self,'下载服务停止',e))
         self.timer=QTimer(self);self.timer.timeout.connect(self.refresh);self.timer.start(650)
-        self.tray=QSystemTrayIcon(self.windowIcon(),self);self.tray.setToolTip('XSave · X / YouTube / 小红书 视频下载')
+        self.tray=QSystemTrayIcon(self.windowIcon(),self);self.tray.setToolTip('XSave · X / YouTube / 小红书 视频与图片下载')
         menu=QMenu();menu.addAction('打开 XSave',self.restore);menu.addAction('退出',self.request_exit);self.tray.setContextMenu(menu)
         self.tray.activated.connect(lambda reason:self.restore() if reason==QSystemTrayIcon.ActivationReason.DoubleClick else None)
         if QSystemTrayIcon.isSystemTrayAvailable():self.tray.show()
@@ -228,12 +229,12 @@ class MainWindow(QMainWindow):
         return page,layout
 
     def download_page(self):
-        page,layout=self.page_base('把喜欢的瞬间，留在本地。','从 X、YouTube 或小红书 链接开始，解析全部可用画质，选好后再下载。')
+        page,layout=self.page_base('把喜欢的瞬间，留在本地。','粘贴 X、YouTube 或小红书链接；视频先选画质，小红书图文逐张保存。')
         card=QFrame();card.setObjectName('card');box=QVBoxLayout(card);box.setContentsMargins(20,18,20,18);box.setSpacing(12)
-        row=QHBoxLayout();row.addWidget(label('添加视频','section'));row.addStretch();row.addWidget(label('自选画质 · 保留音轨','badge'));box.addLayout(row)
-        self.input=QPlainTextEdit();self.input.setObjectName('tweetInput');self.input.setPlaceholderText('粘贴 X / YouTube / 小红书 视频链接，或将浏览器中的链接拖到这里…');self.input.setFixedHeight(80);box.addWidget(self.input)
+        row=QHBoxLayout();row.addWidget(label('添加下载','section'));row.addStretch();row.addWidget(label('视频选画质 · 图文存图片','badge'));box.addLayout(row)
+        self.input=QPlainTextEdit();self.input.setObjectName('tweetInput');self.input.setPlaceholderText('粘贴 X / YouTube 链接或小红书帖子，或将浏览器中的链接拖到这里…');self.input.setFixedHeight(80);box.addWidget(self.input)
         row=QHBoxLayout();row.addWidget(button('粘贴链接',self.paste));row.addStretch();row.addWidget(label('Ctrl + Enter 快速开始','hint'))
-        self.download_button=button('解析并选择画质  ↓',self.enqueue,'primary');self.download_button.setMinimumWidth(180);row.addWidget(self.download_button);box.addLayout(row)
+        self.download_button=button('解析链接  ↓',self.enqueue,'primary');self.download_button.setMinimumWidth(180);row.addWidget(self.download_button);box.addLayout(row)
         layout.addWidget(card)
         self.save_hint=label('','hint');self.save_hint.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse);layout.addWidget(self.save_hint)
         row=QHBoxLayout();row.addWidget(label('最近任务','section'));row.addStretch();row.addWidget(button('查看全部历史 →',lambda:self.show_page(1),'link'));layout.addLayout(row)
@@ -270,11 +271,14 @@ class MainWindow(QMainWindow):
         fallback=section('备用解析');self.fallback=QCheckBox('X 解析失败时使用 FxTwitter');fallback.addWidget(self.fallback)
         fallback.addWidget(label('默认关闭。开启后，会将推文编号发送给第三方 api.fxtwitter.com，对方可见请求 IP。视频和封面仍从 X 的 CDN 下载；不发送账号、Cookie 或本地历史。','muted',True))
         fallback.addWidget(label('第三方服务可能不可用或缺少部分格式；最高画质以实际可访问的格式为准。','hint',True))
+        self.vx_fallback=QCheckBox('X 解析失败时使用 VxTwitter（独立开关）');fallback.addWidget(self.vx_fallback)
+        fallback.addWidget(label('默认关闭。开启后，前面的可用接口都失败时，将推文编号发送给 api.vxtwitter.com，对方可见请求 IP；不发送账号、Cookie 或历史。视频仍来自 X CDN。此接口通常只返回一个格式，画质列表会明确标注。','muted',True))
         layout.addWidget(button('保存设置',self.save_settings,'primary'));layout.addWidget(label('网络设置用于之后开始的任务。关闭备用解析后，不再发起新的备用请求。','hint',True));layout.addStretch()
         self.load_settings();return page
 
     def load_settings(self):
         values=self.store.settings();self.output.setText(values['output_dir']);self.fallback.setChecked(values['fallback'])
+        self.vx_fallback.setChecked(values['vx_fallback'])
         self.proxy_mode.setCurrentIndex(max(0,self.proxy_mode.findData(values['proxy_mode'])))
         self.proxy_input.setText(values['proxy_url']);self.proxy_input.setEnabled(values['proxy_mode']=='manual')
 
@@ -282,7 +286,7 @@ class MainWindow(QMainWindow):
         folder=self.output.text().strip()
         if not folder or not Path(folder).is_absolute():
             QMessageBox.warning(self,'保存位置','请选择绝对路径的保存文件夹。');return
-        values={'output_dir':folder,'fallback':self.fallback.isChecked(),'proxy_mode':self.proxy_mode.currentData(),'proxy_url':self.proxy_input.text().strip()}
+        values={'output_dir':folder,'fallback':self.fallback.isChecked(),'vx_fallback':self.vx_fallback.isChecked(),'proxy_mode':self.proxy_mode.currentData(),'proxy_url':self.proxy_input.text().strip()}
         try:
             proxy_value(values);Path(folder).mkdir(parents=True,exist_ok=True);self.store.save_settings(values)
         except Exception as error:
@@ -290,7 +294,7 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage('设置已保存',5000);self.refresh()
 
     def browse_output(self):
-        folder=QFileDialog.getExistingDirectory(self,'选择视频保存位置',self.output.text())
+        folder=QFileDialog.getExistingDirectory(self,'选择保存位置',self.output.text())
         if folder:self.output.setText(folder)
 
     def show_page(self,index):
@@ -304,7 +308,7 @@ class MainWindow(QMainWindow):
     def enqueue(self):
         url=parse_video(self.input.toPlainText())
         if not url:
-            QMessageBox.warning(self,'没有找到视频链接','请粘贴完整的 X、YouTube 或小红书 视频链接。也可以粘贴包含链接的分享文字。');return
+            QMessageBox.warning(self,'没有找到支持的链接','请粘贴完整的 X、YouTube 链接或小红书帖子。也可以粘贴包含链接的分享文字。');return
         _,created=self.store.add(url,self.store.settings()['output_dir'])
         self.statusBar().showMessage('已加入下载队列' if created else '这个链接已在下载队列中',5000)
         if created:self.input.clear()
@@ -328,7 +332,7 @@ class MainWindow(QMainWindow):
         self.refresh()
 
     def delete_job(self,job_id):
-        answer=QMessageBox.question(self,'删除任务','删除此任务的记录和未完成缓存？已保存的视频会保留。',QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No,QMessageBox.StandardButton.No)
+        answer=QMessageBox.question(self,'删除任务','删除此任务的记录和未完成缓存？已保存的图片和视频会保留。',QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No,QMessageBox.StandardButton.No)
         if answer==QMessageBox.StandardButton.Yes:
             self.worker.downloader.delete_job(job_id);self.prompted.discard(job_id);self.refresh()
 
@@ -338,7 +342,7 @@ class MainWindow(QMainWindow):
     def refresh(self):
         rows,total=self.store.list(limit=12);self.total_label.setText(f'本机共 {total} 条记录')
         settings=self.store.settings();self.save_hint.setText('保存到  '+settings['output_dir'])
-        self.fallback_hint.setText('备用解析已启用 · 可在设置中关闭 →' if settings['fallback'] else '部分推文解析失败？在设置中启用备用解析 →')
+        self.fallback_hint.setText('备用解析已启用 · 可在设置中关闭 →' if settings['fallback'] or settings['vx_fallback'] else '部分推文解析失败？在设置中启用备用解析 →')
         if self.pages.currentIndex()==0:self.recent.refresh(rows)
         if self.pages.currentIndex()==1:
             rows,total=self.store.list(self.search.text().strip(),self.filter.currentData(),self.history_limit)
@@ -382,15 +386,16 @@ class MainWindow(QMainWindow):
         chosen=files[0]
         if len(files)>1:
             names=[Path(item['path']).name for item in files]
-            name,ok=QInputDialog.getItem(self,'选择视频','该任务保存了多个视频',names,0,False)
+            name,ok=QInputDialog.getItem(self,'选择文件','该任务保存了多个文件',names,0,False)
             if not ok:return
             chosen=files[names.index(name)]
         path=Path(chosen['path'])
-        if not path.is_file():QMessageBox.information(self,'文件不存在','视频可能已被移动或删除。');return
+        if not path.is_file():QMessageBox.information(self,'文件不存在','文件可能已被移动或删除。');return
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
 
     def open_folder(self,job_id):
-        path=Path(self.store.get(job_id)['output_dir'])
+        job=self.store.get(job_id);files=json.loads(job['files'])
+        path=Path(files[0]['path']).parent if job.get('media_type')=='images' and files else Path(job['output_dir'])
         if path.is_dir():QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
         else:QMessageBox.information(self,'文件夹不存在','保存文件夹可能已被移动或删除。')
 
@@ -402,7 +407,7 @@ class MainWindow(QMainWindow):
         row=QHBoxLayout();row.addWidget(button('复制详情',lambda:QApplication.clipboard().setText(job['detail'])));row.addStretch();row.addWidget(button('关闭',dialog.accept));layout.addLayout(row);dialog.exec()
 
     def about(self):
-        QMessageBox.information(self,'关于 XSave',f'XSave Windows {VERSION}\n\n粘贴 X / YouTube / 小红书 视频链接，保存可用的最高画质，不重新压缩。\n封面、设置和历史记录保存在本机。\n\n无广告、统计或自建后端。X 的可选备用解析使用 FxTwitter。当前不导入登录凭据，不支持私密推文及直播。\n\n开源组件：PySide6 / Qt、yt-dlp、FFmpeg、Python、PyInstaller、Deno。应用为 GPL-3.0，源码及各组件许可随交付包提供。\n\n请仅保存你有权下载的内容。')
+        QMessageBox.information(self,'关于 XSave',f'XSave Windows {VERSION}\n\n粘贴 X / YouTube 链接或小红书帖子，视频保存可用画质；小红书图文批量保存图片，不重新压缩。\n封面、设置和历史记录保存在本机。\n\n无广告、统计或自建后端。X 的可选备用解析使用 FxTwitter / VxTwitter，分别开启。当前不导入登录凭据，不支持私密推文及直播。\n\n开源组件：PySide6 / Qt、yt-dlp、FFmpeg、Python、PyInstaller、Deno。应用为 GPL-3.0，源码及各组件许可随交付包提供。\n\n请仅保存你有权下载的内容。')
 
     def on_completed(self,job_id):
         self.prompted.discard(job_id)

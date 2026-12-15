@@ -91,7 +91,7 @@ class XhsTests(unittest.TestCase):
             job, _ = store.add(SHORT, temp)
             dl = Fake(store)
             dl.run(job)
-            self.assertEqual(dl.args[-1], EXPECTED)
+            self.assertEqual(dl.args[-1], 'xsave-xhs:' + EXPECTED)
             self.assertEqual(store.get(job)['url'], SHORT)
             self.assertEqual(resolver.call_args.args[:2], (SHORT, ''))
             store.close()

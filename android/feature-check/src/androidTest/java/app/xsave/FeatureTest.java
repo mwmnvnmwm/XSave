@@ -253,16 +253,22 @@ public final class FeatureTest extends InstrumentationTestCase {
     public void testFallbackPrivacySwitchAndPluginLoading() throws Exception {
         context.getSharedPreferences("privacy",0).edit().clear().commit();
         assertFalse(FxFallback.enabled(context));
+        assertFalse(VxFallback.enabled(context));
         Activity activity=getInstrumentation().startActivitySync(new Intent(context,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         getInstrumentation().waitForIdleSync();
         getInstrumentation().runOnMainSync(()->{
             Switch toggle=findSwitch(activity.getWindow().getDecorView(),"备用解析（FxTwitter）");
             assertNotNull(toggle);assertFalse(toggle.isChecked());toggle.setChecked(true);
             assertTrue(FxFallback.enabled(context));toggle.setChecked(false);
-            assertFalse(FxFallback.enabled(context));activity.finish();
+            assertFalse(FxFallback.enabled(context));
+            Switch vx=findSwitch(activity.getWindow().getDecorView(),"备用解析（VxTwitter）");
+            assertNotNull(vx);assertFalse(vx.isChecked());vx.setChecked(true);
+            assertTrue(VxFallback.enabled(context));assertFalse(FxFallback.enabled(context));
+            vx.setChecked(false);assertFalse(VxFallback.enabled(context));activity.finish();
         });
         File plugins=FxFallback.install(context);
         assertTrue(new File(plugins,"xsave/yt_dlp_plugins/extractor/xsave_fx.py").isFile());
+        assertTrue(new File(VxFallback.install(context),"xsave/yt_dlp_plugins/extractor/xsave_vx.py").isFile());
         com.yausername.youtubedl_android.YoutubeDL engine=com.yausername.youtubedl_android.YoutubeDL.getInstance();
         engine.init(context);
         com.yausername.youtubedl_android.YoutubeDLRequest request=new com.yausername.youtubedl_android.YoutubeDLRequest(Collections.emptyList());
