@@ -122,8 +122,56 @@ public final class FeatureTest extends InstrumentationTestCase {
         j.author="作者";j.thumbnail="https://pbs.twimg.com/test.jpg";j.videoCount=2;Jobs.save(context,j);
         Jobs.recover(context);Jobs.closeForTests();
         Jobs.Job saved=Jobs.find(context,j.id);
-        assertEquals("interrupted",saved.state);assertEquals(j.title,saved.title);
-        assertEquals(j.thumbnail,saved.thumbnail);assertEquals(2,saved.videoCount);assertTrue(saved.finished>0);
+        assertEquals("paused",saved.state);assertEquals(j.title,saved.title);
+        assertEquals(j.thumbnail,saved.thumbnail);assertEquals(2,saved.videoCount);assertEquals(0,saved.finished);
+    }
+    public void testSystemPausePreservesQualityAndProgress() throws Exception {
+        Jobs.Job running=job("background-running","后台任务","running",1);
+        running.progress=42;running.selection.put("v","high");
+        running.uris.add("content://media/external/video/media/42");Jobs.save(context,running);
+        Jobs.save(context,job("background-queued","排队任务","queued",2));
+        Jobs.save(context,job("background-choice","待选画质","choosing",3));
+        Jobs.save(context,job("background-done","已完成","done",4));
+        assertEquals(2,Jobs.pauseActive(context,"系统时限已到，可继续").size());
+        Jobs.closeForTests();Jobs.Job restored=Jobs.find(context,running.id);
+        assertEquals("paused",restored.state);assertEquals(42,restored.progress);
+        assertEquals("high",restored.selection.getString("v"));assertEquals(1,restored.uris.size());
+        assertEquals("choosing",Jobs.find(context,"background-choice").state);
+        assertEquals("done",Jobs.find(context,"background-done").state);
+        assertTrue(Jobs.pauseActive(context,"不同原因").isEmpty());
+        assertEquals("系统时限已到，可继续",Jobs.find(context,running.id).message);
+    }
+    public void testBackgroundNotificationsAndDeletion() throws Exception {
+        DownloadNotifications.createChannel(context);
+        Jobs.Job a=job("notify-a","后台任务 A","running",1),b=job("notify-b","后台任务 B","paused",2);
+        a.progress=35;Jobs.save(context,a);Jobs.save(context,b);
+        android.app.Notification active=DownloadNotifications.progress(context,a);
+        assertTrue((active.flags & android.app.Notification.FLAG_ONGOING_EVENT)!=0);
+        assertEquals(35,active.extras.getInt(android.app.Notification.EXTRA_PROGRESS));
+        assertEquals("暂停",active.actions[0].title);
+        android.app.Notification paused=DownloadNotifications.result(context,b);
+        assertEquals("继续",paused.actions[0].title);
+        assertFalse(active.actions[0].actionIntent.equals(paused.actions[0].actionIntent));
+        assertFalse(DownloadNotifications.command(context,a,"resume").equals(paused.actions[0].actionIntent));
+        DownloadNotifications.showResult(context,b);
+        android.os.SystemClock.sleep(200);
+        boolean found=false;
+        for(android.service.notification.StatusBarNotification n:context.getSystemService(android.app.NotificationManager.class).getActiveNotifications())
+            if(b.id.equals(n.getTag()))found=true;
+        assertTrue(found);Jobs.delete(context,b.id);
+        android.os.SystemClock.sleep(200);
+        for(android.service.notification.StatusBarNotification n:context.getSystemService(android.app.NotificationManager.class).getActiveNotifications())
+            assertFalse(b.id.equals(n.getTag()));
+        a.state="choosing";assertEquals("选择画质",DownloadNotifications.result(context,a).actions[0].title);
+    }
+    public void testBackgroundSettingsEntry() throws Exception {
+        Activity activity=getInstrumentation().startActivitySync(new Intent(context,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        getInstrumentation().waitForIdleSync();
+        getInstrumentation().runOnMainSync(()->{
+            assertNotNull(findText(activity.getWindow().getDecorView(),"后台下载设置"));
+            assertNotNull(findText(activity.getWindow().getDecorView(),BackgroundSettings.status(context)));
+            activity.finish();
+        });
     }
     public void testPlaylistMetadataAndThumbnailValidation() throws Exception {
         JSONObject first=new JSONObject().put("title","测试标题").put("uploader","测试作者")

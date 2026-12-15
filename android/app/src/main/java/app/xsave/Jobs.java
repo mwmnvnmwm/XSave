@@ -110,6 +110,7 @@ final class Jobs {
     static synchronized void delete(Context c,String id) throws java.io.IOException {
         TaskFiles.remove(c,id);
         store(c).getWritableDatabase().delete("jobs","id=?",new String[]{id});
+        DownloadNotifications.clearResult(c,id);
     }
     static synchronized Job newJob(Context c,String url){
         if(hasActive(c,url))return null;
@@ -134,10 +135,14 @@ final class Jobs {
         }
     }
     static synchronized void recover(Context c){
-        for(Job j:query(c,"state IN ('queued','running')",null,null)){
-            j.state="interrupted";j.message="下载被系统中断，点重试继续";j.progress=-1;
-            j.finished=System.currentTimeMillis();save(c,j);
+        pauseActive(c,"后台下载被系统中断，缓存已保留，可继续");
+    }
+    static synchronized List<Job> pauseActive(Context c,String reason){
+        List<Job> active=query(c,"state IN ('queued','running')",null,null);
+        for(Job j:active){
+            j.state="paused";j.message=reason;j.finished=0;save(c,j);
         }
+        return active;
     }
     // Used only by the isolated storage-check test application.
     static synchronized void closeForTests(){if(store!=null){store.close();store=null;}}

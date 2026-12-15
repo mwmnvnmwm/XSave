@@ -1,8 +1,18 @@
-# XSave 1.3.0 · 安卓 X / YouTube 视频下载
+# XSave 1.3.1 · 安卓 X / YouTube 视频下载
 
-[下载 Android 1.3.0](https://github.com/mwmnvnmwm/XSave/releases/tag/android-v1.3.0) · [直接下载主流手机 APK](https://github.com/mwmnvnmwm/XSave/releases/download/android-v1.3.0/XSave-1.3.0-arm64-v8a.apk)
+[下载 Android 1.3.1](https://github.com/mwmnvnmwm/XSave/releases/tag/android-v1.3.1) · [直接下载主流手机 APK](https://github.com/mwmnvnmwm/XSave/releases/download/android-v1.3.1/XSave-1.3.1-arm64-v8a.apk)
 
 Android 10+ 的个人视频下载应用。支持 X 推文与 YouTube 单视频（含 Shorts）分享；解析该推文的全部视频或分享的单个 YouTube 视频，逐个选择画质并确认后下载，保存到相册的 `Movies/XSave`。
+
+## 1.3.1 后台下载
+
+- 选择画质并确认后，下载由独立的前台服务执行，可返回桌面、切换应用或锁屏。没有下载任务时停止服务并释放唤醒锁。
+- 通知栏显示当前任务标题和进度，可直接暂停；暂停通知提供“继续”，无需先进入应用。后台解析完成时提示“选择画质”，确认前仍不下载视频。
+- 首页新增“后台下载设置”，显示通知和电池优化状态，并提供系统设置入口。Android 13+ 请允许下载通知；拒绝通知不阻止下载，但无法使用通知栏按钮。
+- 若锁屏后中断，在系统电池设置中把 XSave 设为“不限制”或“不优化”，按手机系统要求允许后台运行。此设置由用户在系统界面决定。
+- 系统中断或达到后台服务时限时，将未完成任务保留为“已暂停”，保留所选画质、进度和临时文件；重新打开后点“继续”。续传取决于源站支持。
+- 不自动绕过强行停止或重启。Android 15+ 对 dataSync 前台服务有后台运行时限，达到时限后会暂停并提示重新打开应用。长时间熄屏还可能触发系统省电限制，不能保证所有厂商系统永久保活。参见 [Android 前台服务时限](https://developer.android.com/develop/background-work/services/fgs/timeout) 与 [Doze 电源管理](https://developer.android.com/training/monitoring-device-state/doze-standby)。
+- 版本 1.3.1 / versionCode 6，包名与签名保持不变，直接覆盖安装保留历史。
 
 ## 1.3.0 画质选择与任务管理
 
@@ -40,7 +50,7 @@ Android 10+ 的个人视频下载应用。支持 X 推文与 YouTube 单视频�
 
 ## 安装与使用
 
-1. 将 `XSave-1.3.0-arm64-v8a.apk` 传到安卓手机并覆盖安装。系统提示时，为打开 APK 的文件管理器允许“安装未知应用”。
+1. 将 `XSave-1.3.1-arm64-v8a.apk` 传到安卓手机并覆盖安装。系统提示时，为打开 APK 的文件管理器允许“安装未知应用”。
 2. 在 X 或 YouTube 中点“分享” → “分享到其他应用” → “XSave · 视频下载”。
 3. 默认开始解析，列出可用画质；选好后点“下载所选画质”才进入下载队列。可以离开应用；通知栏和应用首页均显示进度。
 4. 下载完成后从相册的 XSave 文件夹查看，或点记录里的“查看视频”。
@@ -66,7 +76,7 @@ Android 10+ 的个人视频下载应用。支持 X 推文与 YouTube 单视频�
 - 部分成功会保留成功文件，并提示失败详情。强制停止后不自动启动，需要重新打开并重试。
 - 临时片段保存在应用私有存储，用于失败重试；成功后清理。卸载应用会清除这些临时文件，已发布到相册的视频保留。
 - Android 13+ 建议允许通知，拒绝通知仍可在应用内看进度。
-- 某些系统会强行限制后台运行；发生中断时保持应用在前台重试，或在系统设置中允许其后台运行。
+- 某些系统会限制后台运行；可从首页“后台下载设置”进入电池设置，允许 XSave 后台运行，并在中断后点“继续”。
 
 ## 支持范围
 
@@ -116,10 +126,16 @@ tests/verify_media.py 检查实际样例 MP4 的容器结构、分辨率与音�
 
 ## 功能回归测试
 
-feature-check 是独立包名 app.xsave.featurecheck 的测试程序，与正式应用共享代码和资源，仅用于现有 API 28 模拟器验证界面、SQLite 与封面截帧；正式 APK 仍要求 API 29 / Android 10。
+feature-check 是独立包名 app.xsave.featurecheck 的测试程序，与正式应用共享代码和资源，用于 API 28 模拟器验证界面、SQLite、封面和后台服务；正式 APK 仍要求 API 29 / Android 10。
 已验证 12 项 instrumentation 测试：旧记录迁移重启、135 条记录与分页、筛选和字面搜索、任务中断恢复、播放列表元数据与封面 URL 校验、视频截帧缓存、历史页面搜索导航、备用开关和 Android Python 插件加载、下载元数据数组转换、YouTube 分享与封面验证、画质选择与待选任务恢复。
 另有显式联网测试 NetworkTest：通过开发者提供的代理，运行实际 Android 引擎、FxTwitter 解析插件、元数据转换和下载策略，检查失败推文下载后的 480 × 854 分辨率、音轨、完成记录和本地封面。该测试已通过。
-它不验证 Android 10+ 的完整下载服务及 MediaStore 发布链路。
+它不验证 Android 10+ 实机的系统省电策略及 MediaStore 发布链路。
+
+`BackgroundTest` 使用仅存在于测试 APK 的组件工厂替换远端元数据解析，并通过本机限速 HTTP 服务传输合成数据；下载服务、原生 yt-dlp、通知按钮、缓存和 Range 续传均为真实实现。测试覆盖后台熄屏传输、通知栏暂停/继续、下载中删除、唤醒锁释放、模拟系统时限回调和迟到进度回调。测试在完整媒体发布前停止，不将合成数据当成有效视频；组件工厂与本地端点不进入正式 APK。
+
+```text
+adb shell am instrument -w -e class app.xsave.FeatureTest,app.xsave.BackgroundTest app.xsave.featurecheck.test/android.test.InstrumentationTestRunner
+```
 
 测试样例不包含在源码 ZIP 中。运行测试前，将你有权使用的测试视频复制到：
 feature-check/src/androidTest/assets/sample.mp4

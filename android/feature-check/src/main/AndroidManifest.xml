@@ -1,8 +1,15 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET"/>
-    <application android:label="XSave 功能测试" android:theme="@style/AppTheme" android:allowBackup="false">
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <application android:label="XSave 功能测试" android:theme="@style/AppTheme" android:allowBackup="false"
+        android:appComponentFactory="app.xsave.FixtureComponents" tools:replace="android:appComponentFactory">
         <uses-library android:name="android.test.runner" android:required="false"/>
         <uses-library android:name="android.test.base" android:required="false"/>
         <activity android:name="app.xsave.MainActivity" android:exported="false"/>
+        <service android:name="app.xsave.DownloadService" android:exported="false"
+            android:foregroundServiceType="dataSync" android:stopWithTask="false"/>
     </application>
 </manifest>

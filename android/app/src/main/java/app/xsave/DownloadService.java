@@ -17,24 +17,35 @@ import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-public final class DownloadService extends Service {
-    static final String CHANNEL="downloads", UPDATE="__update__";
+public class DownloadService extends Service {
+    static final String UPDATE="__update__";
     static volatile boolean alive=false;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final ScheduledExecutorService canceller=Executors.newSingleThreadScheduledExecutor();
-    private static final class Token extends AtomicBoolean { final String processId=UUID.randomUUID().toString(); volatile String action="cancel"; }
+    private static final class Token extends AtomicBoolean {
+        final String processId=UUID.randomUUID().toString();
+        volatile String action="pause";
+    }
     private final Map<String,Token> tokens=new ConcurrentHashMap<>();
     private final Handler main=new Handler(Looper.getMainLooper());
     private int pending=0, lastStartId;
     private volatile String current;
     private volatile boolean destroyed;
     private PowerManager.WakeLock wakeLock;
+    private final Runnable keepAwake=new Runnable() {
+        @Override public void run() {
+            if(destroyed || pending<=0 || wakeLock==null)return;
+            // Renew only while work exists; a stalled/destroyed service cannot
+            // leave an unbounded wake lock behind. The display stays off.
+            wakeLock.acquire(TimeUnit.MINUTES.toMillis(15));
+            main.postDelayed(this,TimeUnit.MINUTES.toMillis(5));
+        }
+    };
 
     @Override public void onCreate() {
         super.onCreate(); alive=true;
         Jobs.recover(this); MediaPublisher.recover(this);
-        NotificationManager manager=getSystemService(NotificationManager.class);
-        manager.createNotificationChannel(new NotificationChannel(CHANNEL,"视频下载",NotificationManager.IMPORTANCE_LOW));
+        DownloadNotifications.createChannel(this);
         canceller.scheduleWithFixedDelay(()->{
             String id=current;
             Token token=id==null ? null : tokens.get(id);
@@ -45,7 +56,28 @@ public final class DownloadService extends Service {
     }
     @Override public int onStartCommand(Intent intent,int flags,int startId) {
         lastStartId=startId;
-        startForeground(1,notification("准备下载",-1,null),ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+        if(destroyed) { stopSelf(); return START_NOT_STICKY; }
+        try {
+            Notification notification=DownloadNotifications.progress(this,current==null?null:Jobs.find(this,current));
+            if(Build.VERSION.SDK_INT>=29)
+                startForeground(DownloadNotifications.PROGRESS,notification,ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+            else startForeground(DownloadNotifications.PROGRESS,notification);
+        } catch(RuntimeException e) {
+            // Android may reject a background restart or an exhausted data-sync quota.
+            // Keep the selected quality and partial files available for a user restart.
+            pauseForSystem("系统暂时不允许后台下载，请打开 XSave 后继续");
+            if(intent!=null) {
+                String retry=intent.getStringExtra("retry");
+                String url=intent.getStringExtra("url");
+                if(!UPDATE.equals(url))url=ShareParser.parse(url);
+                Jobs.Job rejected=retry!=null?Jobs.find(this,retry):url==null?null:Jobs.newJob(this,url);
+                if(rejected!=null && !rejected.state.equals("done")) {
+                    rejected.state="paused";rejected.message="系统暂时不允许后台下载，请打开 XSave 后继续";rejected.finished=0;
+                    if(Jobs.saveExisting(this,rejected))DownloadNotifications.showResult(this,rejected);
+                }
+            }
+            stopSelf();return START_NOT_STICKY;
+        }
         if(intent==null) { finishIfIdle(); return START_NOT_STICKY; }
         String operation=intent.hasExtra("delete")?"delete":intent.hasExtra("pause")?"pause":intent.hasExtra("cancel")?"cancel":null;
         if(operation!=null) {
@@ -69,13 +101,15 @@ public final class DownloadService extends Service {
             if(job!=null) { job.state="queued"; job.message="等待重试"; job.detail=""; job.progress=-1; job.finished=0; Jobs.saveExisting(this,job); }
         } else job=Jobs.newJob(this,url);
         if(job==null) { finishIfIdle(); return START_NOT_STICKY; }
+        DownloadNotifications.clearResult(this,job.id);
         Token token=new Token();
         tokens.put(job.id,token);
         pending++;
         if(wakeLock==null) {
             wakeLock=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"XSave:download");
-            wakeLock.acquire(TimeUnit.HOURS.toMillis(6));
+            wakeLock.setReferenceCounted(false);
         }
+        main.removeCallbacks(keepAwake);keepAwake.run();
         Jobs.Job queued=job;
         worker.execute(()->run(queued,token));
         return START_NOT_STICKY;
@@ -103,7 +137,7 @@ public final class DownloadService extends Service {
                 String detail=e instanceof DownloadErrors.AttemptsFailed
                     ? ((DownloadErrors.AttemptsFailed)e).details : String.valueOf(e.getMessage());
                 String engine=YoutubeDL.getInstance().versionName(this);
-                job.detail="XSave 1.3.0 · 匿名访问（未读取平台账号）"
+                job.detail="XSave 1.3.1 · 匿名访问（未读取平台账号）"
                     +"\n链接："+job.url+"\n引擎："+(engine==null?"内置 2026.12.06":engine)
                     +"\n备用解析："+(FxFallback.enabled(this)?"已启用 FxTwitter":"未启用")+"\n\n"+detail;
                 set(job,"failed",DownloadErrors.friendly(e.getMessage())+savedSuffix(job),-1);
@@ -189,7 +223,7 @@ public final class DownloadService extends Service {
             String quality=quality(folder,file);
             set(job,"running","正在保存到相册"+quality,-1);
             Uri uri=MediaPublisher.publish(this,file,name,()->token.get() || destroyed);
-            job.uris.add(uri.toString()); job.names.add(name); Jobs.saveExisting(this,job);
+            job.uris.add(uri.toString()); job.names.add(name); saveProgress(job);
         }
         if(failure!=null) throw new DownloadErrors.AttemptsFailed(failure,attempts);
         String selectedQuality=files.size()==1 ? quality(folder,files.get(0)) : " · 所选画质";
@@ -197,22 +231,13 @@ public final class DownloadService extends Service {
         deleteLocal(folder);
     }
     private File resolve(Jobs.Job job,File folder,int attempt,Token token) throws Exception {
-        YoutubeDLRequest request=new YoutubeDLRequest(attempt==2?"xsave-fx:"+ShareParser.tweetId(job.url):job.url);
-        request.addCommands(Arrays.asList("--ignore-config","--no-cache-dir",ShareParser.isYoutube(job.url)?"--no-playlist":"--yes-playlist",
-            "--skip-download","--dump-single-json","--socket-timeout","25","--retries","2"));
-        if(attempt==1)request.addOption("--extractor-args","twitter:api=syndication");
-        if(attempt==2) {
-            if(!FxFallback.enabled(this))throw new IOException("备用解析未启用");
-            request.addOption("--plugin-dirs",FxFallback.install(this).getAbsolutePath());
-        }
-        String json=YoutubeDL.getInstance().execute(request,token.processId,null).getOut();
+        JSONObject info=fetchMetadata(job.url,attempt,token.processId);
         check(token);
-        JSONObject info=new JSONObject(json);
         if(info.optBoolean("is_live") || "is_upcoming".equals(info.optString("live_status")))
             throw new IOException("当前不支持正在直播或尚未开始的视频，请在直播结束后重试");
         VideoMetadata metadata=VideoMetadata.parse(info);
         job.title=metadata.title;job.author=metadata.author;job.thumbnail=metadata.thumbnail;job.videoCount=metadata.count;
-        Jobs.saveExisting(this,job);
+        saveProgress(job);
         Covers.request(this,job);
         File output=new File(folder,"resolved.json");
         JSONArray videos=VideoMetadata.downloadInfo(info);
@@ -225,6 +250,17 @@ public final class DownloadService extends Service {
         }
         Files.write(output.toPath(),selected.toString().getBytes(StandardCharsets.UTF_8));
         return output;
+    }
+    protected JSONObject fetchMetadata(String url,int attempt,String processId) throws Exception {
+        YoutubeDLRequest request=new YoutubeDLRequest(attempt==2?"xsave-fx:"+ShareParser.tweetId(url):url);
+        request.addCommands(Arrays.asList("--ignore-config","--no-cache-dir",ShareParser.isYoutube(url)?"--no-playlist":"--yes-playlist",
+            "--skip-download","--dump-single-json","--socket-timeout","25","--retries","2"));
+        if(attempt==1)request.addOption("--extractor-args","twitter:api=syndication");
+        if(attempt==2) {
+            if(!FxFallback.enabled(this))throw new IOException("备用解析未启用");
+            request.addOption("--plugin-dirs",FxFallback.install(this).getAbsolutePath());
+        }
+        return new JSONObject(YoutubeDL.getInstance().execute(request,processId,null).getOut());
     }
     private static List<File> completedFiles(File folder,File log) throws IOException {
         List<File> result=new ArrayList<>();
@@ -249,51 +285,61 @@ public final class DownloadService extends Service {
     private void check(Token token) throws InterruptedIOException {
         if(token.get() || destroyed || Thread.currentThread().isInterrupted()) throw new InterruptedIOException("已取消");
     }
-    private void set(Jobs.Job job,String state,String message,int progress) {
-        job.state=state; job.message=message; job.progress=progress;
-        if(!job.active() && !state.equals("choosing") && !state.equals("paused"))job.finished=System.currentTimeMillis();
-        if(!Jobs.saveExisting(this,job))return;
-        if(!destroyed) {
-            try { getSystemService(NotificationManager.class).notify(1,notification(message,progress,job.active()?job.id:null)); }
-            catch(SecurityException ignored) {}
+    private void saveProgress(Jobs.Job job) throws InterruptedIOException {
+        synchronized(tokens) {
+            if(destroyed || !Jobs.saveExisting(this,job))throw new InterruptedIOException("任务已停止");
         }
     }
-    private Notification notification(String text,int progress,String id) {
-        PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class),
-            PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-        Notification.Builder b=new Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.ic_download)
-            .setContentTitle("XSave").setContentText(text).setContentIntent(open).setOnlyAlertOnce(true)
-            .setOngoing(id!=null).setCategory(Notification.CATEGORY_PROGRESS);
-        if(id!=null) {
-            b.setProgress(100,Math.max(0,progress),progress<0);
-            Intent cancel=new Intent(this,DownloadService.class).putExtra("pause",id);
-            PendingIntent action=PendingIntent.getService(this,id.hashCode(),cancel,
-                PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-            b.addAction(new Notification.Action.Builder(null,"暂停",action).build());
+    private void set(Jobs.Job job,String state,String message,int progress) {
+        synchronized(tokens) {
+            // A worker may report progress after timeout / shutdown. Never overwrite
+            // the recoverable paused state or recreate a deleted task.
+            if(destroyed)return;
+            job.state=state; job.message=message; job.progress=progress;
+            if(!job.active() && !state.equals("choosing") && !state.equals("paused"))job.finished=System.currentTimeMillis();
+            if(!Jobs.saveExisting(this,job))return;
+            if(job.active()) {
+                if(job.id.equals(current)) {
+                    try { getSystemService(NotificationManager.class).notify(DownloadNotifications.PROGRESS,DownloadNotifications.progress(this,job)); }
+                    catch(SecurityException ignored) {}
+                }
+            } else DownloadNotifications.showResult(this,job);
         }
-        return b.build();
     }
     private void finishIfIdle() {
         if(pending>0) return;
+        main.removeCallbacks(keepAwake);
         if(wakeLock!=null && wakeLock.isHeld()) wakeLock.release();
         wakeLock=null;
-        stopForeground(STOP_FOREGROUND_DETACH);
+        stopForeground(STOP_FOREGROUND_REMOVE);
         stopSelfResult(lastStartId);
     }
     @Override public void onTimeout(int startId,int fgsType) {
-        for(Token token:tokens.values()) token.set(true);
+        pauseForSystem("已达到系统后台下载时限，请打开 XSave 后继续");
         stopForeground(STOP_FOREGROUND_REMOVE);
         stopSelf();
     }
     @Override public void onDestroy() {
-        destroyed=true; alive=false;
-        for(Token t:tokens.values()) t.set(true);
+        pauseForSystem("后台下载被系统中断，缓存已保留，可继续");
+        alive=false;
         String id=current;Token running=id==null?null:tokens.get(id);
         if(running!=null) new Thread(()->{try{YoutubeDL.getInstance().destroyProcessById(running.processId);}catch(Exception ignored){}}).start();
         worker.shutdownNow(); canceller.shutdownNow();
-        Jobs.recover(this);
+        main.removeCallbacks(keepAwake);
         if(wakeLock!=null && wakeLock.isHeld()) wakeLock.release();
         super.onDestroy();
+    }
+    private void pauseForSystem(String reason) {
+        synchronized(tokens) {
+            destroyed=true;
+            for(Map.Entry<String,Token> entry:tokens.entrySet()) {
+                Token token=entry.getValue();
+                // Respect an explicit delete / cancel that was already requested.
+                if(!token.get())token.action="pause";
+                token.set(true);
+            }
+            for(Jobs.Job job:Jobs.pauseActive(this,reason))DownloadNotifications.showResult(this,job);
+        }
     }
     private static void deleteLocal(File file) {
         // Only called on a known job directory under this app's staging folder.

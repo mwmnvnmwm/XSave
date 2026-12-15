@@ -6,10 +6,12 @@
 
 | 平台 | 当前版本 | 下载 | 源码与使用说明 |
 | --- | --- | --- | --- |
-| Android 10+ | 1.3.0 | [主流手机 ARM64 APK](https://github.com/mwmnvnmwm/XSave/releases/download/android-v1.3.0/XSave-1.3.0-arm64-v8a.apk) · [其他架构及校验文件](https://github.com/mwmnvnmwm/XSave/releases/tag/android-v1.3.0) | [android/](android/README.md) |
+| Android 10+ | 1.3.1 | [主流手机 ARM64 APK](https://github.com/mwmnvnmwm/XSave/releases/download/android-v1.3.1/XSave-1.3.1-arm64-v8a.apk) · [其他架构及校验文件](https://github.com/mwmnvnmwm/XSave/releases/tag/android-v1.3.1) | [android/](android/README.md) |
 | Windows 10 1809+ / 11 x64 | 1.2.0 | [免安装 ZIP](https://github.com/mwmnvnmwm/XSave/releases/download/v1.2.0/XSave-Windows-1.2.0-x64.zip) | 本页下方；桌面源码位于仓库根目录 |
 
 Android 使用方式：在 X 或 YouTube 中点“分享” → XSave，先解析并选择画质，确认后下载到相册 `Movies/XSave`。已有官方版本直接覆盖安装以保留历史；不要先卸载。备用解析默认关闭，可在应用首页启用。
+
+Android 1.3.1 完善后台下载：开始后可切换应用或锁屏，通知栏显示进度并支持暂停、继续；首页提供通知和电池设置入口。系统中断时保留所选画质和缓存，重新打开后可继续。部分手机需要允许后台运行，详见 [后台下载说明](android/README.md#131-后台下载)。
 
 ## Windows 版
 

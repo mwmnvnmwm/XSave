@@ -31,6 +31,7 @@ public final class MainActivity extends Activity {
     private int historyFilter=0,historyLimit=20;
     private String historySearch="",draft="";
     private TextView historyCount;
+    private TextView backgroundStatus;
     private Button loadMore;
     private final Runnable searchRefresh=()->{rendered="";renderJobs();};
     private final Runnable refresh=new Runnable() {
@@ -47,7 +48,11 @@ public final class MainActivity extends Activity {
         buildUi();
         if(state==null) consume(getIntent());
     }
-    @Override protected void onResume() { super.onResume(); handler.post(refresh); }
+    @Override protected void onResume() {
+        super.onResume();
+        if(backgroundStatus!=null)backgroundStatus.setText(BackgroundSettings.status(this));
+        handler.post(refresh);
+    }
     @Override protected void onPause() { handler.removeCallbacks(refresh); handler.removeCallbacks(searchRefresh); super.onPause(); }
     @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); setIntent(intent); consume(intent); }
 
@@ -127,6 +132,13 @@ public final class MainActivity extends Activity {
         privacy.setLineSpacing(dp(3),1);margin(page,privacy,0,14);
         TextView folder=text("保存位置  ·  相册 / Movies / XSave",12,MUTED,false); page.addView(folder);
 
+        LinearLayout background=card();margin(page,background,16,0);
+        background.addView(text("后台下载",16,INK,true));
+        margin(background,text("开始下载后可切换应用或锁屏，通知栏可暂停和继续。",13,MUTED,false),7,8);
+        backgroundStatus=text(BackgroundSettings.status(this),12,MUTED,false);background.addView(backgroundStatus);
+        Button backgroundButton=button("后台下载设置",false);margin(background,backgroundButton,12,0);
+        backgroundButton.setOnClickListener(v->BackgroundSettings.show(this));
+
         LinearLayout titleRow=row(); titleRow.setGravity(Gravity.CENTER_VERTICAL);
         TextView heading=text("最近任务",20,INK,true);
         titleRow.addView(heading,new LinearLayout.LayoutParams(0,dp(52),1)); heading.setGravity(Gravity.CENTER_VERTICAL);
@@ -139,13 +151,20 @@ public final class MainActivity extends Activity {
         TextView note=text("平台接口变化导致下载失败时，可更新引擎后重试。\n请确保手机网络能够访问对应视频平台。",12,MUTED,false);
         note.setLineSpacing(dp(3),1); page.addView(note);
         TextView about=text("使用说明与开源信息",12,GREEN,true); about.setPadding(0,dp(18),0,dp(12));
-        about.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("XSave 1.3.0")
+        about.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("XSave 1.3.1")
             .setMessage("使用方法\n在 X 或 YouTube 中点分享 → 更多应用 → XSave。也支持 Shorts 短视频链接。\n\n同一推文的多个视频会全部下载。YouTube 仅下载分享的单个视频，不下载整个播放列表。画质按分辨率、帧率、码率选择，不重新压缩。\n\n支持 Android 10 及以上。当前不导入登录凭据，不支持私密推文和直播。\n\n默认直接连接对应视频平台。开启备用解析后，X 解析失败时会向 api.fxtwitter.com 发送推文编号，对方可见请求 IP；视频仍从 X 的 CDN 下载。可在首页随时关闭，关闭后不发起新的备用解析请求。第三方服务可能暂时不可用或缺少部分格式，最高画质以实际返回的格式为准。\n\n无自建服务器、广告或统计。更新引擎时连接 GitHub。请仅保存你有权下载的内容。\n\n开源组件：yt-dlp、youtubedl-android、FFmpeg。应用源码与许可证随安装包提供，详见项目 THIRD_PARTY.md。")
             .setPositiveButton("知道了",null).show());
         page.addView(about);
         setContentView(scroll);
     }
     private void consume(Intent intent) {
+        String task=intent.getStringExtra("task");
+        if(task!=null) {
+            setIntent(new Intent(this,MainActivity.class));
+            prompted.remove(task);
+            if(historyMode)showHome();
+            renderJobs();return;
+        }
         String shared=null;
         if(Intent.ACTION_SEND.equals(intent.getAction())) {
             CharSequence cs=intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
@@ -172,7 +191,11 @@ public final class MainActivity extends Activity {
                 getPreferences(0).edit().putBoolean("notificationAsked",true).apply();
                 requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},10);
             }
-        } catch(Exception e) { toast("无法启动下载，请保持应用打开后重试"); }
+            if(retry!=null && !DownloadService.UPDATE.equals(url) && !getPreferences(0).getBoolean("backgroundExplained",false)) {
+                getPreferences(0).edit().putBoolean("backgroundExplained",true).apply();
+                handler.post(()->{if(!isFinishing() && !isDestroyed())BackgroundSettings.show(this);});
+            }
+        } catch(Exception e) { toast("无法启动下载，请打开 XSave 后重试，并检查后台下载设置"); }
     }
     private void buildHistoryUi(){
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(BG);
@@ -275,7 +298,7 @@ public final class MainActivity extends Activity {
             else if(job.state.equals("paused"))addAction(actions,"继续",()->{prompted.remove(job.id);enqueue(job.url,job.id);});
             else if(job.state.equals("choosing")){
                 addAction(actions,"选择画质",()->chooseQuality(job.id));
-                addAction(actions,"取消",()->{Jobs.Job current=Jobs.find(this,job.id);if(current!=null && current.state.equals("choosing")){current.state="cancelled";current.message="已取消";current.finished=System.currentTimeMillis();Jobs.save(this,current);renderJobs();}});
+                addAction(actions,"取消",()->{Jobs.Job current=Jobs.find(this,job.id);if(current!=null && current.state.equals("choosing")){current.state="cancelled";current.message="已取消";current.finished=System.currentTimeMillis();Jobs.save(this,current);DownloadNotifications.clearResult(this,job.id);renderJobs();}});
             }
             else if(!job.state.equals("done"))addAction(actions,"重试",()->enqueue(job.url,job.id));
             addAction(actions,"删除",()->new AlertDialog.Builder(this).setTitle("删除任务")

@@ -16,7 +16,7 @@ android {
     useLibrary 'android.test.base'
     sourceSets {
         main {
-            java.srcDirs = ['../app/src/main/java']
+            java.srcDirs = ['../app/src/main/java', 'src/main/java']
             res.srcDirs = ['../app/src/main/res']
             assets.srcDirs = ['../app/src/main/assets']
         }
