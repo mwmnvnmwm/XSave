@@ -16,6 +16,8 @@ def rank(f):
 def label(f, info):
     w, h = f.get('width'), f.get('height')
     parts = [f'{w} × {h}' if w and h else f.get('format_note') or '分辨率未知']
+    if info.get('extractor_key') == 'XiaoHongShu' and str(f.get('format_id', '')).isdigit():
+        parts.append('线路 ' + str(int(f['format_id']) + 1))
     if f.get('fps'): parts.append(f"{f['fps']:g} 帧/秒")
     codec = str(f.get('vcodec') or '')
     codec = next((name for prefix, name in [('avc','H.264'),('h264','H.264'),('vp9','VP9'),('vp09','VP9'),('av01','AV1'),('hev','HEVC'),('hvc','HEVC')] if codec.startswith(prefix)), codec)

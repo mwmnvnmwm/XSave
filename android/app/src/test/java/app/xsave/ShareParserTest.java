@@ -2,6 +2,31 @@ package app.xsave;
 import org.junit.Test;
 import static org.junit.Assert.*;
 public class ShareParserTest {
+    @Test public void xiaohongshuSharesKeepSignedTokens(){
+        String id="0123456789abcdef01234567";
+        String raw="https://www.xiaohongshu.com/discovery/item/"+id+"?source=webshare&xhsshare=pc_web&xsec_token=Ab+C%2Fde=&xsec_source=pc_share";
+        String expected="https://www.xiaohongshu.com/explore/"+id+"?xsec_token=Ab+C%2Fde=&xsec_source=pc_share";
+        for(String link:new String[]{raw,raw.replace("https://www.","https\\://www\\.")})
+            assertEquals(expected,ShareParser.parse("62 【测试视频 - 作者 | 小红书】 😆 code 😆 “"+link+"”"));
+        assertEquals(id,ShareParser.videoId(expected));assertEquals("XiaoHongShu_",ShareParser.filePrefix(expected));
+        assertTrue(ShareParser.isXiaohongshu(expected));assertEquals(1,ShareParser.providerCount(expected));
+        assertEquals(expected.split("\\?")[0],ShareParser.parse("https://xiaohongshu.com/explore/"+id));
+    }
+    @Test public void xiaohongshuShortLinksAreAccepted(){
+        for(String path:new String[]{"m/AbCd123","a/XyZ123","o/aBc12","AbCd123"})
+            assertEquals("https://xhslink.com/"+path,ShareParser.parse("分享 http://xhslink.com/"+path+"，"));
+        assertEquals(1,ShareParser.providerCount("https://xhslink.com/a/AbCd123"));
+        assertEquals("AbCd123",ShareParser.videoId("https://xhslink.com/a/AbCd123?xsec_token=abc"));
+    }
+    @Test public void rejectsXiaohongshuSpoofsProfilesAndDuplicateTokens(){
+        for(String link:new String[]{"https://xiaohongshu.com.evil/explore/0123456789abcdef01234567",
+            "https://user@www.xiaohongshu.com/explore/0123456789abcdef01234567",
+            "https://www.xiaohongshu.com:443/explore/0123456789abcdef01234567",
+            "https://www.xiaohongshu.com/user/profile/0123456789abcdef01234567",
+            "https://www.xiaohongshu.com/explore/short",
+            "https://www.xiaohongshu.com/explore/0123456789abcdef01234567?xsec_token=a&xsec_token=b",
+            "https://xhslink.com.evil/a/123","https://xhslink.com/a/b/c"})assertNull(link,ShareParser.parse(link));
+    }
     @Test public void youtubeLinksAreCanonicalSingleVideos(){
         String expected="https://www.youtube.com/watch?v=AbCd_12-xyz";
         for(String link:new String[]{"https://youtu.be/AbCd_12-xyz?si=tracking",

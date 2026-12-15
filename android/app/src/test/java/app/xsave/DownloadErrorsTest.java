@@ -6,6 +6,12 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class DownloadErrorsTest {
+    @Test public void xiaohongshuLinkFailuresDoNotHideTransportOrStorageErrors(){
+        for(String message:new String[]{"Unable to extract initial state","Unsupported URL: https://www.xiaohongshu.com/login","HTTP Error 403"})
+            assertTrue(DownloadErrors.xiaohongshuLinkError(message));
+        for(String message:new String[]{"certificate verify failed","No space left on device","Connection timed out"})
+            assertFalse(DownloadErrors.xiaohongshuLinkError(message));
+    }
     @Test public void pageAndPackageAreNotLoginEvidence(){
         for(String message:new String[]{"Unable to download webpage", "site-packages/yt_dlp/extractor/twitter.py",
             "Storage provider unavailable","Failed to resolve metadata object","Twitter Spaces unavailable",

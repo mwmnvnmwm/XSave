@@ -16,6 +16,14 @@ app=QApplication.instance() or QApplication([]);app.setStyle('Fusion');app.setSt
 
 
 class UiTests(unittest.TestCase):
+    def test_paste_xiaohongshu_share_text(self):
+        url='https://www.xiaohongshu.com/discovery/item/0123456789abcdef01234567?source=webshare&xsec_token=fixture%2B=&xsec_source=pc_share'
+        app.clipboard().setText('62 【视频标题 | 小红书】 😆 fixture 😆 '+url)
+        self.window.paste();QTest.mouseClick(self.window.download_button,Qt.MouseButton.LeftButton)
+        rows,total=self.store.list();self.assertEqual(total,1)
+        self.assertEqual(rows[0]['url'],url.replace('/discovery/item/','/explore/').replace('source=webshare&',''))
+        self.assertEqual(rows[0]['state'],'queued')
+
     def test_pause_continue_and_delete_task_buttons(self):
         job,_=self.store.add('https://x.com/i/status/123456789',self.root/'videos');self.window.refresh()
         self.window.recent.cards[job].buttons['pause'].click()

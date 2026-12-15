@@ -27,12 +27,31 @@ NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
 def parse_video(text: str) -> str | None:
     if not text or len(text) > 32768:
         return None
-    for value in re.findall(r'https?://[^\s<>"\[\]]+', text or '', flags=re.I):
+    # Pasted Markdown may escape dots/colon as in https\://www\.xiaohongshu.com.
+    text = re.sub(r'\\([.:/?=&])', r'\1', text)
+    for value in re.findall(r'https?://[^\s<>"“”\[\]]+', text, flags=re.I):
         try:
             parsed = urllib.parse.urlsplit(value.rstrip(').,，。；;！!'))
             if parsed.username or parsed.password or parsed.port not in (None, 80, 443):
                 continue
             host = (parsed.hostname or '').lower()
+            if host in ('xiaohongshu.com', 'www.xiaohongshu.com', 'xhslink.com', 'www.xhslink.com'):
+                if parsed.port is not None:
+                    continue
+                if host.endswith('xiaohongshu.com'):
+                    match = re.fullmatch(r'/(?:explore|discovery/item)/([a-fA-F0-9]{24})/?', parsed.path)
+                    if not match:
+                        continue
+                    path = 'https://www.xiaohongshu.com/explore/' + match[1].lower()
+                else:
+                    if not re.fullmatch(r'/(?:[A-Za-z0-9]+/)?[A-Za-z0-9]+/?', parsed.path):
+                        continue
+                    path = 'https://xhslink.com' + parsed.path.rstrip('/')
+                # Retain signed share parameters verbatim: '+' is not a space here.
+                params = [part for part in parsed.query.split('&') if part.partition('=')[0] in ('xsec_token', 'xsec_source')]
+                if len({p.partition('=')[0] for p in params}) != len(params):
+                    continue
+                return path + ('?' + '&'.join(params) if params else '')
             if host in ('youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be', 'www.youtu.be'):
                 video_id = ''
                 if host in ('youtu.be', 'www.youtu.be'):
@@ -61,19 +80,27 @@ def parse_video(text: str) -> str | None:
 def parse_tweet(text: str) -> str | None:
     """Compatibility for callers that only accept X links."""
     url = parse_video(text)
-    return url if url and not is_youtube(url) else None
+    return url if url and url.startswith('https://x.com/i/status/') else None
 
 
 def is_youtube(url):
     return url.startswith('https://www.youtube.com/watch?v=')
 
 
+def is_xiaohongshu(url):
+    return url.startswith(('https://www.xiaohongshu.com/explore/', 'https://xhslink.com/'))
+
+
 def video_id(url):
-    return url.split('v=', 1)[1] if is_youtube(url) else url.rsplit('/', 1)[-1]
+    return url.split('v=', 1)[1] if is_youtube(url) else urllib.parse.urlsplit(url).path.rstrip('/').rsplit('/', 1)[-1]
+
+
+def file_prefix(url):
+    return 'YouTube_' if is_youtube(url) else 'XiaoHongShu_' if is_xiaohongshu(url) else 'X_'
 
 
 def providers(url):
-    return ('YouTube',) if is_youtube(url) else ('X', 'X Syndication', 'FxTwitter')
+    return ('YouTube',) if is_youtube(url) else ('小红书',) if is_xiaohongshu(url) else ('X', 'X Syndication', 'FxTwitter')
 
 
 def flatten_info(info):
@@ -100,9 +127,22 @@ def flatten_info(info):
 def safe_thumbnail(url):
     try:
         p = urllib.parse.urlsplit(url or '')
-        return p.scheme == 'https' and p.hostname in ('pbs.twimg.com', 'video.twimg.com', 'i.ytimg.com', 'i9.ytimg.com') and not p.username and not p.password and p.port in (None, 443)
+        host = p.hostname or ''
+        allowed = host in ('pbs.twimg.com', 'video.twimg.com', 'i.ytimg.com', 'i9.ytimg.com') or host.endswith('.xhscdn.com')
+        return p.scheme == 'https' and allowed and not p.username and not p.password and p.port in (None, 443)
     except ValueError:
         return False
+
+
+def thumbnail_url(url):
+    """XHS emits HTTP covers, but its CDN serves the same path over HTTPS."""
+    try:
+        parsed = urllib.parse.urlsplit(url or '')
+        if parsed.scheme == 'http' and (parsed.hostname or '').endswith('.xhscdn.com') and not parsed.username and not parsed.password and parsed.port is None:
+            return parsed._replace(scheme='https').geturl()
+    except ValueError:
+        return ''
+    return url
 
 
 def proxy_value(settings):
@@ -123,6 +163,8 @@ def proxy_value(settings):
 
 def friendly_error(detail):
     text = str(detail).lower()
+    if any(x in text for x in ('xiaohongshu', '小红书', 'xhslink')) and any(x in text for x in ('initial state', 'captcha', 'security verification', '/login', 'unsupported url', '403', '404', 'no video', 'no formats')):
+        return '小红书帖子暂时无法解析；请从帖子重新复制完整分享链接，确认是可访问的视频帖子后重试'
     if any(x in text for x in ('no space left', 'disk full', '空间不足', 'winerror 112')):
         return '磁盘空间不足，请清理或更改保存位置'
     if any(x in text for x in ('permission denied', 'winerror 5', '拒绝访问')):
@@ -392,7 +434,7 @@ class Downloader:
                 if source == 'FxTwitter' and not self.store.settings().get('fallback', False):
                     break
                 self.set(job_id, state='resolving', message='正在解析可用画质 · ' + source, progress=-1)
-                args = self.base_command(settings) + ['--no-playlist' if is_youtube(job['url']) else '--yes-playlist', '--skip-download', '--dump-single-json']
+                args = self.base_command(settings) + ['--no-playlist' if is_youtube(job['url']) or is_xiaohongshu(job['url']) else '--yes-playlist', '--skip-download', '--dump-single-json']
                 url = job['url']
                 if source == 'X Syndication':
                     args += ['--extractor-args', 'twitter:api=syndication']
@@ -472,7 +514,7 @@ class Downloader:
             self.set(job_id, state='saving', message='正在保存完整视频', progress=-1)
             for video in files:
                 self.check()
-                name = ('YouTube_' if is_youtube(job['url']) else 'X_') + video_id(job['url']) + '_' + video.name
+                name = file_prefix(job['url']) + video_id(job['url']) + '_' + video.name
                 old = next((item for item in saved if item['source_name']==video.name and Path(item['path']).is_file()), None)
                 if old:
                     continue
@@ -519,10 +561,12 @@ class Downloader:
                 self.current = None
 
     def cover_from_url(self, url, job_id, settings):
+        url = thumbnail_url(url)
         if not safe_thumbnail(url):
             return None
         class Redirect(urllib.request.HTTPRedirectHandler):
             def redirect_request(self, req, fp, code, msg, headers, newurl):
+                newurl = thumbnail_url(newurl)
                 if not safe_thumbnail(newurl):
                     raise ValueError('Invalid thumbnail redirect')
                 return super().redirect_request(req,fp,code,msg,headers,newurl)

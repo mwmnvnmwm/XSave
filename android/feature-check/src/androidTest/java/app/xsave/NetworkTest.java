@@ -22,13 +22,20 @@ public final class NetworkTest extends InstrumentationTestCase {
         String tweetId=args.getString("tweetId","");
         String youtubeId=args.getString("youtubeId","");
         boolean youtube=!youtubeId.isEmpty();
-        assertTrue("Supply a valid youtubeId or tweetId",youtube?youtubeId.matches("[A-Za-z0-9_-]{11}"):tweetId.matches("[0-9]{5,25}"));
-        assertFalse("Supply -e proxy for this explicit network test",proxy.isEmpty());
+        boolean xhs="true".equals(args.getString("xiaohongshu"));
+        String shareUrl="";
+        if(xhs) {
+            JSONObject input=new JSONObject(new String(Files.readAllBytes(new File(context.getFilesDir(),"xhs-input.json").toPath()),StandardCharsets.UTF_8));
+            shareUrl=ShareParser.parse(input.getString("url"));assertTrue(ShareParser.isXiaohongshu(shareUrl));
+        } else {
+            assertTrue("Supply a valid youtubeId or tweetId",youtube?youtubeId.matches("[A-Za-z0-9_-]{11}"):tweetId.matches("[0-9]{5,25}"));
+            assertFalse("Supply -e proxy for this explicit network test",proxy.isEmpty());
+        }
         YoutubeDL engine=YoutubeDL.getInstance();engine.init(context);FFmpeg.getInstance().init(context);
         File folder=new File(context.getCacheDir(),"network-"+System.nanoTime());assertTrue(folder.mkdirs());
-        YoutubeDLRequest resolve=new YoutubeDLRequest(youtube?"https://www.youtube.com/watch?v="+youtubeId:"xsave-fx:"+tweetId);
+        YoutubeDLRequest resolve=new YoutubeDLRequest(xhs?shareUrl:youtube?"https://www.youtube.com/watch?v="+youtubeId:"xsave-fx:"+tweetId);
         resolve.addOption("--ignore-config");
-        if(youtube)resolve.addOption("--no-playlist");
+        if(youtube || xhs)resolve.addOption("--no-playlist");
         else resolve.addOption("--plugin-dirs",FxFallback.install(context).getAbsolutePath());
         resolve.addOption("--proxy",proxy);resolve.addOption("--socket-timeout","25");
         resolve.addOption("--skip-download");resolve.addOption("--dump-single-json");

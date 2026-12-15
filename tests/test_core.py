@@ -9,10 +9,50 @@ import unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from xsave.core import (Store, Downloader, Cancelled, parse_tweet, flatten_info,
                         publish_file, proxy_value, friendly_error, safe_thumbnail,
-                        parse_video, is_youtube, video_id, providers)
+                        parse_video, is_youtube, is_xiaohongshu, video_id, file_prefix, providers, thumbnail_url)
 
 
 class CoreTests(unittest.TestCase):
+    def test_xiaohongshu_share_preserves_signed_parameters(self):
+        note='0123456789abcdef01234567'
+        share='62 【测试视频 - 作者 | 小红书】 😆 code 😆 https://www.xiaohongshu.com/discovery/item/'+note+'?source=webshare&xhsshare=pc_web&xsec_token=Ab+C%2Fde=&xsec_source=pc_share'
+        expected='https://www.xiaohongshu.com/explore/'+note+'?xsec_token=Ab+C%2Fde=&xsec_source=pc_share'
+        for text in (share,share.replace('https://www.','https\\://www\\.'),'“'+share+'”'):
+            self.assertEqual(parse_video(text),expected)
+        self.assertTrue(is_xiaohongshu(expected));self.assertIsNone(parse_tweet(expected))
+        self.assertEqual(video_id(expected),note);self.assertEqual(file_prefix(expected),'XiaoHongShu_')
+        self.assertEqual(providers(expected),('小红书',))
+        self.assertEqual(parse_video('https://xiaohongshu.com/explore/'+note),expected.split('?')[0])
+
+    def test_xiaohongshu_short_links_and_boundaries(self):
+        for path in ('m/AbCd123','a/XyZ123','o/aBc12','AbCd123'):
+            self.assertEqual(parse_video('分享 http://xhslink.com/'+path+'，'),'https://xhslink.com/'+path)
+        for url in ('https://xiaohongshu.com.evil/explore/0123456789abcdef01234567',
+                    'https://user@www.xiaohongshu.com/explore/0123456789abcdef01234567',
+                    'https://www.xiaohongshu.com:443/explore/0123456789abcdef01234567',
+                    'https://www.xiaohongshu.com/user/profile/0123456789abcdef01234567',
+                    'https://www.xiaohongshu.com/explore/short',
+                    'https://www.xiaohongshu.com/explore/0123456789abcdef01234567?xsec_token=a&xsec_token=b',
+                    'https://xhslink.com.evil/m/123','https://xhslink.com/a/b/c'):
+            self.assertIsNone(parse_video(url),url)
+        self.assertTrue(safe_thumbnail('https://sns-webpic-qc.xhscdn.com/cover.jpg'))
+        self.assertEqual(thumbnail_url('http://sns-webpic-qc.xhscdn.com/cover.jpg'),'https://sns-webpic-qc.xhscdn.com/cover.jpg')
+        for url in ('https://xhscdn.com.evil/a','https://evilxhscdn.com/a','http://sns-webpic-qc.xhscdn.com/a',
+                    'https://user@sns-webpic-qc.xhscdn.com/a'):
+            self.assertFalse(safe_thumbnail(url))
+
+    def test_xiaohongshu_never_uses_x_fallback(self):
+        class Fail(Downloader):
+            def command(self,args,on_line=None,timeout=0):
+                self.calls.append(args);raise RuntimeError('[XiaoHongShu] Unable to extract initial state')
+        with tempfile.TemporaryDirectory() as temp:
+            store=Store(temp);store.save_settings({'fallback':True})
+            url='https://www.xiaohongshu.com/explore/0123456789abcdef01234567?xsec_token=fixture=&xsec_source=pc_share'
+            job,_=store.add(url,temp);dl=Fail(store);dl.calls=[];dl.run(job)
+            self.assertEqual(len(dl.calls),1);self.assertEqual(dl.calls[0][-1],url)
+            self.assertIn('--no-playlist',dl.calls[0]);self.assertNotIn('--plugin-dirs',dl.calls[0])
+            self.assertIn('重新复制',store.get(job)['message']);store.close()
+
     def test_youtube_share_formats_are_single_video(self):
         expected='https://www.youtube.com/watch?v=AbCd_12-xyz'
         for link in ('https://youtu.be/AbCd_12-xyz?si=tracking',
@@ -73,6 +113,8 @@ class CoreTests(unittest.TestCase):
             with self.assertRaises(ValueError):proxy_value({'proxy_mode':'manual','proxy_url':url})
 
     def test_error_and_thumbnail_boundaries(self):
+        self.assertIn('重新复制',friendly_error('Unsupported URL: https://www.xiaohongshu.com/login'))
+        self.assertNotIn('重新复制',friendly_error('[XiaoHongShu] certificate verify failed'))
         self.assertNotIn('登录',friendly_error('Unable to download webpage: site-packages/yt_dlp'))
         self.assertTrue(safe_thumbnail('https://pbs.twimg.com/a.jpg'))
         for url in ('http://pbs.twimg.com/a','https://pbs.twimg.com.evil/a','file:///secret','https://user@pbs.twimg.com/a'):

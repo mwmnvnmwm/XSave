@@ -13,6 +13,26 @@ import java.util.*;
 
 public final class FeatureTest extends InstrumentationTestCase {
     private Context context;
+    public void testXiaohongshuSharedTextAndHttpsCover() throws Exception {
+        Activity activity=getInstrumentation().startActivitySync(new Intent(context,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        getInstrumentation().waitForIdleSync();
+        getInstrumentation().runOnMainSync(()->{
+            activity.getPreferences(0).edit().putBoolean("auto",false).commit();
+            String shared="62 【视频标题 | 小红书】 https://www.xiaohongshu.com/discovery/item/0123456789abcdef01234567?source=webshare&xsec_token=fixture%2B=&xsec_source=pc_share";
+            ((MainActivity)activity).onNewIntent(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,shared));
+            EditText input=activity.findViewById(R.id.tweet_input);assertEquals(shared,input.getText().toString());
+            assertEquals("https://www.xiaohongshu.com/explore/0123456789abcdef01234567?xsec_token=fixture%2B=&xsec_source=pc_share",ShareParser.parse(input.getText().toString()));
+            activity.finish();
+        });
+        assertEquals("https://sns-webpic-qc.xhscdn.com/cover.jpg",VideoMetadata.safeThumbnail("http://sns-webpic-qc.xhscdn.com/cover.jpg"));
+        for(String value:new String[]{"http://xhscdn.com.evil/a","https://evilxhscdn.com/a","http://user@sns-webpic-qc.xhscdn.com/a"})
+            assertEquals("",VideoMetadata.safeThumbnail(value));
+        JSONObject format=new JSONObject().put("format_id","0").put("url","https://sns-video-v2.xhscdn.com/video.mp4").put("width",1280).put("height",720).put("vcodec","h264").put("acodec","aac").put("ext","mp4");
+        JSONObject info=new JSONObject().put("id","fixture").put("extractor_key","XiaoHongShu").put("formats",new JSONArray().put(format));
+        assertTrue(Quality.choices(new JSONArray().put(info)).getJSONObject(0).getJSONArray("formats").getJSONObject(0).getString("label").contains("线路 1"));
+        assertTrue(DownloadErrors.xiaohongshuLinkError("Unable to extract initial state"));
+        assertFalse(DownloadErrors.xiaohongshuLinkError("No space left on device"));
+    }
     public void testPausedTaskPersistenceDeletionAndSavedFileProtection() throws Exception {
         Jobs.Job paused=job("task-delete","Paused fixture","paused",44);Jobs.save(context,paused);
         Jobs.closeForTests();Jobs.recover(context);assertEquals("paused",Jobs.find(context,paused.id).state);

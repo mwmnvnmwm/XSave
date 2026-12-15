@@ -2,6 +2,10 @@ package app.xsave;
 
 import java.net.URI;
 import java.util.Locale;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -13,7 +17,7 @@ public final class ShareParser {
 
     public static String parse(String shared) {
         if (shared == null || shared.length() > 32768) return null;
-        Matcher links = URL.matcher(shared);
+        Matcher links = URL.matcher(shared.replaceAll("\\\\([.:/?=&])", "$1"));
         while (links.find()) {
             String raw = links.group().replaceAll("[),.!;，。；）]+$", "");
             try {
@@ -21,6 +25,29 @@ public final class ShareParser {
                 String host = uri.getHost();
                 if (host == null || uri.getUserInfo() != null || uri.getPort() != -1) continue;
                 host = host.toLowerCase(Locale.ROOT);
+                if(host.equals("xiaohongshu.com") || host.equals("www.xiaohongshu.com") ||
+                   host.equals("xhslink.com") || host.equals("www.xhslink.com")) {
+                    String base;
+                    if(host.endsWith("xiaohongshu.com")) {
+                        Matcher note=Pattern.compile("^/(?:explore|discovery/item)/([a-fA-F0-9]{24})/?$").matcher(uri.getPath());
+                        if(!note.matches())continue;
+                        base="https://www.xiaohongshu.com/explore/"+note.group(1).toLowerCase(Locale.ROOT);
+                    } else {
+                        if(!uri.getPath().matches("/(?:[A-Za-z0-9]+/)?[A-Za-z0-9]+/?"))continue;
+                        base="https://xhslink.com"+uri.getPath().replaceAll("/$","");
+                    }
+                    List<String> params=new ArrayList<>();Set<String> keys=new HashSet<>();boolean duplicate=false;
+                    for(String part:(uri.getRawQuery()==null?"":uri.getRawQuery()).split("&")) {
+                        String key=part.split("=",2)[0];
+                        if(key.equals("xsec_token") || key.equals("xsec_source")) {
+                            if(!keys.add(key))duplicate=true;
+                            // Do not decode '+' or otherwise alter a signed share token.
+                            params.add(part);
+                        }
+                    }
+                    if(duplicate)continue;
+                    return base+(params.isEmpty()?"":"?"+String.join("&",params));
+                }
                 if (host.equals("youtube.com") || host.equals("www.youtube.com") || host.equals("m.youtube.com") ||
                     host.equals("music.youtube.com") || host.equals("youtu.be") || host.equals("www.youtu.be")) {
                     String id="";
@@ -56,11 +83,18 @@ public final class ShareParser {
         return canonical!=null && canonical.startsWith("https://www.youtube.com/watch?v=");
     }
     public static int providerCount(String canonical) {
-        return isYoutube(canonical)?1:3;
+        return isYoutube(canonical) || isXiaohongshu(canonical)?1:3;
+    }
+    public static boolean isXiaohongshu(String canonical) {
+        return canonical!=null && (canonical.startsWith("https://www.xiaohongshu.com/explore/") || canonical.startsWith("https://xhslink.com/"));
+    }
+    public static String filePrefix(String canonical) {
+        return isYoutube(canonical)?"YouTube_":isXiaohongshu(canonical)?"XiaoHongShu_":"X_";
     }
     public static String videoId(String canonical) {
         if(isYoutube(canonical))return canonical.substring(canonical.indexOf("v=")+2);
-        return canonical.substring(canonical.lastIndexOf('/') + 1);
+        String path=URI.create(canonical).getPath();
+        return path.substring(path.lastIndexOf('/') + 1);
     }
 }
 

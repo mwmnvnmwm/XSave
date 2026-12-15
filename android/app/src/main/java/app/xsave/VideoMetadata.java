@@ -52,9 +52,11 @@ final class VideoMetadata {
         try{
             URI u=URI.create(value);
             String h=u.getHost();
+            if(h!=null && h.toLowerCase(Locale.ROOT).endsWith(".xhscdn.com") && "http".equalsIgnoreCase(u.getScheme()) && u.getUserInfo()==null && u.getPort()==-1)
+                u=URI.create(value.replaceFirst("(?i)^http:","https:"));
             if(!"https".equalsIgnoreCase(u.getScheme()) || h==null || u.getUserInfo()!=null || u.getPort()!=-1)return "";
             h=h.toLowerCase(Locale.ROOT);
-            if(!h.equals("pbs.twimg.com") && !h.equals("video.twimg.com") && !h.equals("i.ytimg.com") && !h.equals("i9.ytimg.com"))return "";
+            if(!h.equals("pbs.twimg.com") && !h.equals("video.twimg.com") && !h.equals("i.ytimg.com") && !h.equals("i9.ytimg.com") && !h.endsWith(".xhscdn.com"))return "";
             return u.toASCIIString();
         }catch(Exception e){return "";}
     }

@@ -1,21 +1,21 @@
 # XSave · Android 与 Windows 视频下载
 
-从 X / Twitter 推文和 YouTube（含 Shorts）保存可用的最高画质视频，支持视频封面和本地下载历史。
+从 X / Twitter 推文、YouTube（含 Shorts）和小红书视频帖子保存可用的最高画质视频，支持视频封面和本地下载历史。
 
 [所有发行版本](https://github.com/mwmnvnmwm/XSave/releases) · [反馈问题](https://github.com/mwmnvnmwm/XSave/issues) · [参与开发](CONTRIBUTING.md)
 
 | 平台 | 当前版本 | 下载 | 源码与使用说明 |
 | --- | --- | --- | --- |
-| Android 10+ | 1.3.1 | [主流手机 ARM64 APK](https://github.com/mwmnvnmwm/XSave/releases/download/android-v1.3.1/XSave-1.3.1-arm64-v8a.apk) · [其他架构及校验文件](https://github.com/mwmnvnmwm/XSave/releases/tag/android-v1.3.1) | [android/](android/README.md) |
-| Windows 10 1809+ / 11 x64 | 1.2.0 | [免安装 ZIP](https://github.com/mwmnvnmwm/XSave/releases/download/v1.2.0/XSave-Windows-1.2.0-x64.zip) | 本页下方；桌面源码位于仓库根目录 |
+| Android 10+ | 1.4.0 | [主流手机 ARM64 APK](https://github.com/mwmnvnmwm/XSave/releases/download/android-v1.4.0/XSave-1.4.0-arm64-v8a.apk) · [其他架构及校验文件](https://github.com/mwmnvnmwm/XSave/releases/tag/android-v1.4.0) | [android/](android/README.md) |
+| Windows 10 1809+ / 11 x64 | 1.3.0 | [免安装 ZIP](https://github.com/mwmnvnmwm/XSave/releases/download/v1.3.0/XSave-Windows-1.3.0-x64.zip) | 本页下方；桌面源码位于仓库根目录 |
 
-Android 使用方式：在 X 或 YouTube 中点“分享” → XSave，先解析并选择画质，确认后下载到相册 `Movies/XSave`。已有官方版本直接覆盖安装以保留历史；不要先卸载。备用解析默认关闭，可在应用首页启用。
+Android 使用方式：在 X 或 YouTube 中点“分享” → XSave，或将小红书帖子的整段“复制链接”文字粘贴进应用，先解析并选择画质，确认后下载到相册 `Movies/XSave`。已有官方版本直接覆盖安装以保留历史；不要先卸载。备用解析默认关闭，可在应用首页启用。
 
-Android 1.3.1 完善后台下载：开始后可切换应用或锁屏，通知栏显示进度并支持暂停、继续；首页提供通知和电池设置入口。系统中断时保留所选画质和缓存，重新打开后可继续。部分手机需要允许后台运行，详见 [后台下载说明](android/README.md#131-后台下载)。
+Android 支持后台下载：开始后可切换应用或锁屏，通知栏显示进度并支持暂停、继续；首页提供通知和电池设置入口。系统中断时保留所选画质和缓存，重新打开后可继续。部分手机需要允许后台运行，详见 [后台下载说明](android/README.md#131-后台下载)。
 
 ## Windows 版
 
-普通使用者请从 Releases 下载 `XSave-Windows-1.2.0-x64.zip`；GitHub 自动生成的 Source code 压缩包是源码，不是可运行程序。
+普通使用者请从 Releases 下载 `XSave-Windows-1.3.0-x64.zip`；GitHub 自动生成的 Source code 压缩包是源码，不是可运行程序。
 
 ![XSave 桌面界面](docs/desktop.png)
 
@@ -24,11 +24,19 @@ Android 1.3.1 完善后台下载：开始后可切换应用或锁屏，通知栏
 ## 使用
 
 1. 解压整个发行 ZIP 到一个固定文件夹，再双击 `XSave.exe`。不要直接在压缩包内运行，也不要单独移动 EXE；`_internal` 内含运行库和下载工具。
-2. 从 X 或 YouTube 复制视频链接，点“粘贴链接” → “解析并选择画质” → 选择 → “下载所选画质”。也支持含链接的分享文字、拖入链接及 Ctrl+Enter。
+2. 从 X、YouTube 或小红书复制视频链接，点“粘贴链接” → “解析并选择画质” → 选择 → “下载所选画质”。也支持含链接的分享文字、拖入链接及 Ctrl+Enter。
 3. 默认保存到当前用户的 `Videos\XSave`。可在“设置”里修改目录和代理。
 4. 部分推文的匿名接口不返回视频时，在“设置”勾选“X 解析失败时使用 FxTwitter”，点“保存设置”，再重试失败任务。
 
 下载过程中关闭窗口会继续留在系统托盘；双击托盘图标重新打开，在托盘菜单点“退出”可停止任务。退出后的未完成任务需要手动继续或重试。暂停保留缓存，继续时尝试断点续传；服务器不支持续传或链接失效时可能需要重新下载。删除任务会删除记录、封面和未完成缓存，已保存的视频保留。没有活动任务时关闭窗口即退出。
+
+## 小红书视频
+
+在小红书视频帖子中选择“复制链接”，把标题、表情和链接组成的整段文字粘贴到 XSave，点“解析并选择画质”。支持 `xiaohongshu.com/explore/…`、`/discovery/item/…` 与常见 `xhslink.com` 分享短链接，也能处理 Markdown 中的反斜杠转义。
+
+应用保留访问帖子需要的 `xsec_token`、`xsec_source`，移除其他分享跟踪参数；不需要手动提取链接。小红书直接使用平台页面与媒体 CDN，不会使用 FxTwitter，不读取浏览器登录凭据。封面、画质选择、暂停继续和下载历史沿用现有流程。
+
+可用清晰度取决于平台实际返回的格式；同一画质可能有多个 CDN 线路，列表会标注线路编号。本轮样例匿名访问只返回 720p，不代表所有视频都能获得 1080p/4K。链接失效或平台要求验证时，请重新从帖子复制完整链接后重试；不支持图文帖、私密内容、需要登录才能访问的内容及直播。
 
 ## 功能
 
@@ -48,7 +56,7 @@ Android 1.3.1 完善后台下载：开始后可切换应用或锁屏，通知栏
 
 ## 隐私与范围
 
-默认连接对应的 X / YouTube 平台与媒体 CDN。YouTube 不会使用 FxTwitter。备用解析默认关闭，仅在开启后且两个 X 解析接口均失败时连接 `api.fxtwitter.com`，发送推文编号，对方可见请求 IP。不发送账号、Cookie 或本地历史。视频与封面仍从 X CDN 下载。关闭后不再发起新的备用请求，已发出的请求不能撤回。
+默认连接对应的 X / YouTube / 小红书 平台与媒体 CDN。YouTube 不会使用 FxTwitter。备用解析默认关闭，仅在开启后且两个 X 解析接口均失败时连接 `api.fxtwitter.com`，发送推文编号，对方可见请求 IP。不发送账号、Cookie 或本地历史。视频与封面仍从 X CDN 下载。关闭后不再发起新的备用请求，已发出的请求不能撤回。
 
 无广告、统计或自建服务器，不读取浏览器登录凭据。设置、封面和历史存放在 `%LOCALAPPDATA%\XSaveDesktop`；取消/失败任务的临时文件也保留在此，以便重试。请仅下载你有权保存的内容。
 

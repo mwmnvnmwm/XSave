@@ -137,10 +137,13 @@ public class DownloadService extends Service {
                 String detail=e instanceof DownloadErrors.AttemptsFailed
                     ? ((DownloadErrors.AttemptsFailed)e).details : String.valueOf(e.getMessage());
                 String engine=YoutubeDL.getInstance().versionName(this);
-                job.detail="XSave 1.3.1 · 匿名访问（未读取平台账号）"
+                job.detail="XSave 1.4.0 · 匿名访问（未读取平台账号）"
                     +"\n链接："+job.url+"\n引擎："+(engine==null?"内置 2026.12.06":engine)
                     +"\n备用解析："+(FxFallback.enabled(this)?"已启用 FxTwitter":"未启用")+"\n\n"+detail;
-                set(job,"failed",DownloadErrors.friendly(e.getMessage())+savedSuffix(job),-1);
+                String message=DownloadErrors.friendly(e.getMessage());
+                if(ShareParser.isXiaohongshu(job.url) && DownloadErrors.xiaohongshuLinkError(e.getMessage()))
+                    message="小红书帖子暂时无法解析，请从帖子重新复制完整分享链接，确认是可访问的视频帖子后重试";
+                set(job,"failed",message+savedSuffix(job),-1);
             }
         } finally {
             synchronized(tokens){
@@ -217,7 +220,7 @@ public class DownloadService extends Service {
         }
         for(File file:files) {
             check(token);
-            String name=(ShareParser.isYoutube(job.url)?"YouTube_":"X_")+ShareParser.videoId(job.url)+"_"+file.getName();
+            String name=ShareParser.filePrefix(job.url)+ShareParser.videoId(job.url)+"_"+file.getName();
             if(job.names.contains(name)) continue;
             Covers.fromVideo(this,job.id,file);
             String quality=quality(folder,file);
@@ -253,7 +256,7 @@ public class DownloadService extends Service {
     }
     protected JSONObject fetchMetadata(String url,int attempt,String processId) throws Exception {
         YoutubeDLRequest request=new YoutubeDLRequest(attempt==2?"xsave-fx:"+ShareParser.tweetId(url):url);
-        request.addCommands(Arrays.asList("--ignore-config","--no-cache-dir",ShareParser.isYoutube(url)?"--no-playlist":"--yes-playlist",
+        request.addCommands(Arrays.asList("--ignore-config","--no-cache-dir",ShareParser.providerCount(url)==1?"--no-playlist":"--yes-playlist",
             "--skip-download","--dump-single-json","--socket-timeout","25","--retries","2"));
         if(attempt==1)request.addOption("--extractor-args","twitter:api=syndication");
         if(attempt==2) {

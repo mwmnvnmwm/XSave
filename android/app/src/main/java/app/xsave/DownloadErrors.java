@@ -6,6 +6,10 @@ import java.util.Locale;
 final class DownloadErrors {
     enum Kind { STORAGE, RATE_LIMIT, NETWORK, AUTH_API, LOGIN_REQUIRED, FORBIDDEN, NOT_FOUND, NO_VIDEO, UNKNOWN }
     private DownloadErrors(){}
+    static boolean xiaohongshuLinkError(String detail) {
+        String text=detail==null?"":detail.toLowerCase(Locale.ROOT);
+        return has(text,"initial state","captcha","security verification","/login","unsupported url","403","404","no video","no formats");
+    }
     static Kind classify(String detail){
         String m=detail==null?"":detail.toLowerCase(Locale.ROOT);
         if(has(m,"no space left on device","enospc","disk full","空间不足"))return Kind.STORAGE;
