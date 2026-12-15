@@ -137,9 +137,9 @@ public class DownloadService extends Service {
                 String detail=e instanceof DownloadErrors.AttemptsFailed
                     ? ((DownloadErrors.AttemptsFailed)e).details : String.valueOf(e.getMessage());
                 String engine=YoutubeDL.getInstance().versionName(this);
-                job.detail="XSave 1.4.0 · 匿名访问（未读取平台账号）"
+                job.detail="XSave 1.4.1 · 匿名访问（未读取平台账号）"
                     +"\n链接："+job.url+"\n引擎："+(engine==null?"内置 2026.12.06":engine)
-                    +"\n备用解析："+(FxFallback.enabled(this)?"已启用 FxTwitter":"未启用")+"\n\n"+detail;
+                    +"\n备用解析（仅 X）："+(FxFallback.enabled(this)?"已启用 FxTwitter":"未启用")+"\n\n"+detail;
                 String message=DownloadErrors.friendly(e.getMessage());
                 if(ShareParser.isXiaohongshu(job.url) && DownloadErrors.xiaohongshuLinkError(e.getMessage()))
                     message="小红书帖子暂时无法解析，请从帖子重新复制完整分享链接，确认是可访问的视频帖子后重试";
@@ -255,6 +255,10 @@ public class DownloadService extends Service {
         return output;
     }
     protected JSONObject fetchMetadata(String url,int attempt,String processId) throws Exception {
+        url=XhsLinkResolver.resolve(url,()->{
+            if(destroyed || Thread.currentThread().isInterrupted())throw new InterruptedIOException("已取消");
+            for(Token token:tokens.values())if(token.processId.equals(processId))check(token);
+        });
         YoutubeDLRequest request=new YoutubeDLRequest(attempt==2?"xsave-fx:"+ShareParser.tweetId(url):url);
         request.addCommands(Arrays.asList("--ignore-config","--no-cache-dir",ShareParser.providerCount(url)==1?"--no-playlist":"--yes-playlist",
             "--skip-download","--dump-single-json","--socket-timeout","25","--retries","2"));

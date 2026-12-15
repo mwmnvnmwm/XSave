@@ -6,8 +6,8 @@
 
 | 平台 | 当前版本 | 下载 | 源码与使用说明 |
 | --- | --- | --- | --- |
-| Android 10+ | 1.4.0 | [主流手机 ARM64 APK](https://github.com/mwmnvnmwm/XSave/releases/download/android-v1.4.0/XSave-1.4.0-arm64-v8a.apk) · [其他架构及校验文件](https://github.com/mwmnvnmwm/XSave/releases/tag/android-v1.4.0) | [android/](android/README.md) |
-| Windows 10 1809+ / 11 x64 | 1.3.0 | [免安装 ZIP](https://github.com/mwmnvnmwm/XSave/releases/download/v1.3.0/XSave-Windows-1.3.0-x64.zip) | 本页下方；桌面源码位于仓库根目录 |
+| Android 10+ | 1.4.1 | [主流手机 ARM64 APK](https://github.com/mwmnvnmwm/XSave/releases/download/android-v1.4.1/XSave-1.4.1-arm64-v8a.apk) · [其他架构及校验文件](https://github.com/mwmnvnmwm/XSave/releases/tag/android-v1.4.1) | [android/](android/README.md) |
+| Windows 10 1809+ / 11 x64 | 1.3.1 | [免安装 ZIP](https://github.com/mwmnvnmwm/XSave/releases/download/v1.3.1/XSave-Windows-1.3.1-x64.zip) | 本页下方；桌面源码位于仓库根目录 |
 
 Android 使用方式：在 X 或 YouTube 中点“分享” → XSave，或将小红书帖子的整段“复制链接”文字粘贴进应用，先解析并选择画质，确认后下载到相册 `Movies/XSave`。已有官方版本直接覆盖安装以保留历史；不要先卸载。备用解析默认关闭，可在应用首页启用。
 
@@ -15,7 +15,7 @@ Android 支持后台下载：开始后可切换应用或锁屏，通知栏显示
 
 ## Windows 版
 
-普通使用者请从 Releases 下载 `XSave-Windows-1.3.0-x64.zip`；GitHub 自动生成的 Source code 压缩包是源码，不是可运行程序。
+普通使用者请从 Releases 下载 `XSave-Windows-1.3.1-x64.zip`；GitHub 自动生成的 Source code 压缩包是源码，不是可运行程序。
 
 ![XSave 桌面界面](docs/desktop.png)
 
@@ -86,3 +86,7 @@ python -m venv .venv
 联网测试仅下载你显式指定的视频到隔离目录，不接触正式历史；`--fallback` 会启用第三方备用解析，可按需传入 `--proxy`。发行包验证结果见 [VALIDATION.md](VALIDATION.md)。当前构建未做 Authenticode 代码签名；可按随包 SHA256SUMS.txt 核验交付文件。
 
 应用代码：GPL-3.0；第三方组件版本、许可证及对应源码位置见 `THIRD_PARTY.md` 和 `licenses/`。
+
+### 小红书短链接修复（2026-12-15）
+
+先展开官方分享短链接，在跳到登录页之前提取原帖地址；保留访问需要的分享参数。兼容官方登录跳转中的原帖地址，不需要登录账号。限制跳转次数、网络超时和目标域名；暂停或删除后丢弃迟到的解析结果。旧版失败任务可在更新后直接重试。

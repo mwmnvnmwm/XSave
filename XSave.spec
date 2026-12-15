@@ -1,7 +1,13 @@
 # Build with: python -m PyInstaller --noconfirm XSave.spec
 from pathlib import Path
+import ssl
 root=Path(SPECPATH)
 datas=[(str(root/'plugins'),'plugins'),(str(root/'assets'),'assets'),(str(root/'licenses'),'licenses')]
+# Some build interpreters ship an SSL trust-policy companion file. Preserve it
+# beside frozen ssl.py; omitting it prevents SSLContext creation altogether.
+ssl_policy=Path(ssl.__file__).with_name('codex-rejected-cas.pem')
+if ssl_policy.is_file():
+    datas.append((str(ssl_policy),'.'))
 # These executables are launched as independent child processes. Keeping them as
 # data avoids rewriting or recursively analysing signed upstream binaries.
 datas += [(str(p),'vendor') for p in (root/'vendor').iterdir() if p.is_file()]

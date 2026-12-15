@@ -18,6 +18,7 @@ import uuid
 
 from . import VERSION
 from .quality import choices, selected_info
+from .xhs import resolve_share
 
 ACTIVE = ('queued', 'resolving', 'downloading', 'saving')
 RESOURCE_ROOT = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parents[1]))
@@ -171,7 +172,7 @@ def friendly_error(detail):
         return '无法写入保存位置，请选择可写文件夹'
     if '429' in text or 'too many requests' in text:
         return '接口请求过于频繁，请稍后重试'
-    if any(x in text for x in ('timed out', 'timeout', 'connection refused', 'name resolution', 'getaddrinfo', '10061')):
+    if any(x in text for x in ('timed out', 'timeout', 'connection refused', 'name resolution', 'getaddrinfo', '10061', '网络连接失败')):
         return '网络连接失败，请检查代理和网络设置'
     if any(x in text for x in ('no video', '未返回视频', 'no usable video')):
         return '解析接口未返回视频，请检查链接或查看失败详情'
@@ -442,6 +443,7 @@ class Downloader:
                     args += ['--plugin-dirs', str(self.resources/'plugins')]
                     url = 'xsave-fx:' + job['url'].rsplit('/', 1)[-1]
                 try:
+                    url = resolve_share(url, proxy_value(settings), parse_video, self.check)
                     raw = self.command(args + [url], timeout=180)
                     line = next((line for line in reversed(raw.splitlines()) if line.lstrip().startswith('{')), None)
                     if not line:

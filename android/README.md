@@ -1,17 +1,17 @@
-# XSave 1.4.0 · 安卓 X / YouTube / 小红书 视频下载
+# XSave 1.4.1 · 安卓 X / YouTube / 小红书 视频下载
 
-[下载 Android 1.4.0](https://github.com/mwmnvnmwm/XSave/releases/tag/android-v1.4.0) · [直接下载主流手机 APK](https://github.com/mwmnvnmwm/XSave/releases/download/android-v1.4.0/XSave-1.4.0-arm64-v8a.apk)
+[下载 Android 1.4.1](https://github.com/mwmnvnmwm/XSave/releases/tag/android-v1.4.1) · [直接下载主流手机 APK](https://github.com/mwmnvnmwm/XSave/releases/download/android-v1.4.1/XSave-1.4.1-arm64-v8a.apk)
 
 Android 10+ 的个人视频下载应用。支持小红书视频复制链接、X 推文与 YouTube 单视频（含 Shorts）分享；解析该推文的全部视频或分享的单个 YouTube 视频，逐个选择画质并确认后下载，保存到相册的 `Movies/XSave`。
 
-## 1.4.0 小红书视频
+## 1.4.1 小红书视频
 
 - 在小红书视频帖子中点“复制链接”，将整段文字（包括标题、表情、链接）粘贴到首页，再点“解析并选择画质”。同时支持应用分享入口。
 - 支持 `/explore/`、`/discovery/item/` 长链接和常见 `xhslink.com` 短链接；兼容 Markdown 反斜杠转义。
 - 保留帖子访问需要的 `xsec_token` 和 `xsec_source`，无需手动清理分享文字。小红书任务不会发送给 FxTwitter，不导入账号或 Cookie。
 - 沿用封面、所有可用视频格式、后台下载、暂停继续、删除和历史。相同画质的不同 CDN 地址标注“线路”。小红书封面自动使用 HTTPS。
 - 实际清晰度取决于平台返回结果，本轮样例匿名访问只返回 720p，不能承诺所有帖子均提供 1080p/4K。图文帖、私密/登录限制内容与直播不在支持范围；链接失效时重新从帖子复制完整分享链接。
-- 版本 1.4.0 / versionCode 7，签名与包名不变，直接覆盖安装保留历史。
+- 版本 1.4.1 / versionCode 8，签名与包名不变，直接覆盖安装保留历史。
 
 ## 1.3.1 后台下载
 
@@ -59,7 +59,7 @@ Android 10+ 的个人视频下载应用。支持小红书视频复制链接、X 
 
 ## 安装与使用
 
-1. 将 `XSave-1.4.0-arm64-v8a.apk` 传到安卓手机并覆盖安装。系统提示时，为打开 APK 的文件管理器允许“安装未知应用”。
+1. 将 `XSave-1.4.1-arm64-v8a.apk` 传到安卓手机并覆盖安装。系统提示时，为打开 APK 的文件管理器允许“安装未知应用”。
 2. 在 X 或 YouTube 中点“分享” → “分享到其他应用” → “XSave · 视频下载”；小红书可直接复制帖子的分享文字，在首页点“粘贴”。
 3. 默认开始解析，列出可用画质；选好后点“下载所选画质”才进入下载队列。可以离开应用；通知栏和应用首页均显示进度。
 4. 下载完成后从相册的 XSave 文件夹查看，或点记录里的“查看视频”。
@@ -163,3 +163,7 @@ adb shell am instrument -w -e class app.xsave.NetworkTest -e tweetId 推文编�
 ~~~
 
 YouTube 原生引擎测试：向 NetworkTest 传入 `-e youtubeId 视频编号`（替代 tweetId）；可选 `-e seconds 12` 仅下载前 12 秒用于大体积样例验证，不改变正式应用的完整下载行为。
+
+### 小红书短链接修复（2026-12-15）
+
+先展开官方分享短链接，在跳到登录页之前提取原帖地址；保留访问需要的分享参数。兼容官方登录跳转中的原帖地址，不需要登录账号。限制跳转次数、网络超时和目标域名；暂停或删除后丢弃迟到的解析结果。旧版失败任务可在更新后直接重试。
