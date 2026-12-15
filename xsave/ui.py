@@ -231,7 +231,8 @@ class MainWindow(QMainWindow):
     def download_page(self):
         page,layout=self.page_base('把喜欢的瞬间，留在本地。','粘贴 X、YouTube 或小红书链接；视频先选画质，小红书图文逐张保存。')
         card=QFrame();card.setObjectName('card');box=QVBoxLayout(card);box.setContentsMargins(20,18,20,18);box.setSpacing(12)
-        row=QHBoxLayout();row.addWidget(label('添加下载','section'));row.addStretch();row.addWidget(label('视频选画质 · 图文存图片','badge'));box.addLayout(row)
+        row=QHBoxLayout();row.addWidget(label('添加下载','section'));row.addStretch();row.addWidget(label('视频选画质 · 图文存图片','badge'))
+        self.clear_button=button('清除',self.clear_input,'link');self.clear_button.setAccessibleName('清除链接输入框');self.clear_button.setToolTip('清空输入框，方便粘贴新链接');row.addWidget(self.clear_button);box.addLayout(row)
         self.input=QPlainTextEdit();self.input.setObjectName('tweetInput');self.input.setPlaceholderText('粘贴 X / YouTube 链接或小红书帖子，或将浏览器中的链接拖到这里…');self.input.setFixedHeight(80);box.addWidget(self.input)
         row=QHBoxLayout();row.addWidget(button('粘贴链接',self.paste));row.addStretch();row.addWidget(label('Ctrl + Enter 快速开始','hint'))
         self.download_button=button('解析链接  ↓',self.enqueue,'primary');self.download_button.setMinimumWidth(180);row.addWidget(self.download_button);box.addLayout(row)
@@ -304,6 +305,9 @@ class MainWindow(QMainWindow):
 
     def paste(self):
         self.input.setPlainText(QApplication.clipboard().text());self.input.setFocus()
+
+    def clear_input(self):
+        self.input.clear();self.input.setFocus()
 
     def enqueue(self):
         url=parse_video(self.input.toPlainText())
