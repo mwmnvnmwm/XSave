@@ -1,1 +1,1 @@
-<resources><item name="tweet_input" type="id"/><item name="history_search" type="id"/></resources>
+<resources><item name="tweet_input" type="id"/><item name="history_search" type="id"/><item name="history_platform" type="id"/><item name="history_type" type="id"/></resources>

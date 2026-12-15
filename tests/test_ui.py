@@ -16,6 +16,30 @@ app=QApplication.instance() or QApplication([]);app.setStyle('Fusion');app.setSt
 
 
 class UiTests(unittest.TestCase):
+    def test_history_platform_and_type_combine_with_search_state_and_paging(self):
+        for i in range(36):
+            job,_=self.store.add('https://xhslink.com/o/photo'+str(i),self.root/'photos')
+            self.store.update(job,state='done',media_type='images',title='Gallery '+str(i))
+        video,_=self.store.add('https://www.xiaohongshu.com/explore/0123456789abcdef01234567',self.root/'videos')
+        self.store.update(video,state='failed',title='Gallery video')
+        youtube,_=self.store.add('https://www.youtube.com/watch?v=AbCd_12-xyz',self.root/'videos')
+        self.store.update(youtube,state='done',title='YouTube fixture')
+        self.window.show_page(1)
+        self.window.platform_filter.setCurrentIndex(self.window.platform_filter.findData('xiaohongshu'))
+        self.window.type_filter.setCurrentIndex(self.window.type_filter.findData('images'))
+        self.assertEqual(len(self.window.history.cards),30);self.assertIn('36',self.window.history_count.text())
+        self.window.load_more();self.assertEqual(len(self.window.history.cards),36)
+        self.window.type_filter.setCurrentIndex(self.window.type_filter.findData('video'))
+        self.assertEqual(self.window.history_limit,30);self.assertEqual(list(self.window.history.cards),[video])
+        self.window.filter.setCurrentIndex(self.window.filter.findData('done'));self.assertEqual(len(self.window.history.cards),0)
+        self.window.platform_filter.setCurrentIndex(self.window.platform_filter.findData('youtube'))
+        self.assertEqual(list(self.window.history.cards),[youtube])
+        self.window.search.setText('absent');self.assertEqual(len(self.window.history.cards),0)
+        self.window.search.clear();self.assertEqual(list(self.window.history.cards),[youtube])
+        self.window.show_page(0);self.window.show_page(1);self.assertEqual(list(self.window.history.cards),[youtube])
+        self.window.platform_filter.setCurrentIndex(0);self.window.type_filter.setCurrentIndex(0);self.window.filter.setCurrentIndex(0)
+        self.assertIn('38',self.window.history_count.text())
+
     def test_image_history_uses_image_action_and_post_folder(self):
         from unittest.mock import patch
         folder=self.root/'photos'/'XiaoHongShu_0123456789abcdef01234567';folder.mkdir(parents=True)

@@ -13,6 +13,44 @@ from xsave.core import (Store, Downloader, Cancelled, parse_tweet, flatten_info,
 
 
 class CoreTests(unittest.TestCase):
+    def test_history_platform_type_status_and_search_use_same_count_and_page(self):
+        with tempfile.TemporaryDirectory() as temp:
+            store=Store(temp)
+            fixtures=[
+                ('https://x.com/i/status/12345','video','done','FxTwitter','match'),
+                ('http://mobile.twitter.com/user/status/12346','video','failed','VxTwitter','match'),
+                ('https://www.youtube.com/watch?v=AbCd_12-xyz','video','done','YouTube','match'),
+                ('https://youtu.be/ZbCd_12-xyz','video','paused','','match'),
+                ('https://www.xiaohongshu.com/explore/0123456789abcdef01234567','images','done','小红书','match'),
+                ('https://xhslink.com/o/fixture','images','failed','','match'),
+                ('https://www.xiaohongshu.com/explore/0123456789abcdef01234568','video','done','小红书','other'),
+                ('https://x.com.evil/status/12345','video','done','','match'),
+                ('https://example.org/?next=https://x.com/i/status/12345','video','done','','match'),
+            ]
+            ids=[]
+            for url,kind,state,source,title in fixtures:
+                job,_=store.add(url,temp);ids.append(job);store.update(job,media_type=kind,state=state,source=source,title=title)
+            store.close();store=Store(temp)  # Existing rows classify without re-downloading or source metadata.
+            for platform,expected in [('x',2),('youtube',2),('xiaohongshu',3)]:
+                rows,total=store.list(platform=platform,limit=1);self.assertEqual(total,expected);self.assertEqual(len(rows),1)
+            rows,total=store.list(platform='xiaohongshu',media_type='images',status='failed',search='match')
+            self.assertEqual(total,1);self.assertEqual([r['id'] for r in rows],[ids[5]])
+            self.assertEqual(store.list(platform='xiaohongshu',media_type='video',search='match')[1],0)
+            self.assertEqual(store.list(platform='x',media_type='images')[1],0)
+            self.assertEqual(store.list(media_type='images')[1],2)
+            self.assertEqual(store.list()[1],len(fixtures))
+            store.close()
+
+    def test_legacy_video_history_remains_filterable(self):
+        import sqlite3
+        with tempfile.TemporaryDirectory() as temp:
+            store=Store(temp);job,_=store.add('https://twitter.com/user/status/12345',temp)
+            store.update(job,state='done');store.close()
+            db=sqlite3.connect(Path(temp)/'history.sqlite3')
+            db.execute('ALTER TABLE jobs DROP COLUMN media_type');db.commit();db.close()
+            store=Store(temp);rows,total=store.list(platform='x',media_type='video')
+            self.assertEqual(total,1);self.assertEqual(rows[0]['id'],job);store.close()
+
     def test_vx_is_independently_opt_in_and_only_runs_after_failures(self):
         class Fail(Downloader):
             def command(self,args,on_line=None,timeout=0):

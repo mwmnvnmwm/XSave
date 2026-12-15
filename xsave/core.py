@@ -22,6 +22,11 @@ from .xhs import resolve_share
 from . import images as photo
 
 ACTIVE = ('queued', 'resolving', 'downloading', 'saving')
+HISTORY_PLATFORMS = {
+    'x': ('x.com', 'www.x.com', 'mobile.x.com', 'twitter.com', 'www.twitter.com', 'mobile.twitter.com', 'video.twimg.com'),
+    'youtube': ('youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be', 'www.youtu.be'),
+    'xiaohongshu': ('xiaohongshu.com', 'www.xiaohongshu.com', 'xhslink.com', 'www.xhslink.com'),
+}
 RESOURCE_ROOT = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parents[1]))
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
 
@@ -250,7 +255,7 @@ class Store:
         with self.lock, self.db:
             self.db.execute('UPDATE jobs SET ' + ','.join(k + '=?' for k in values) + ' WHERE id=?', (*values.values(), job_id))
 
-    def list(self, search='', status='', limit=30):
+    def list(self, search='', status='', limit=30, platform='', media_type=''):
         clauses, args = [], []
         if search:
             clauses.append("instr(lower(title || ' ' || author || ' ' || url),lower(?))>0")
@@ -261,6 +266,14 @@ class Store:
             clauses.append("state IN ('failed','interrupted','cancelled','paused')")
         elif status:
             clauses.append('state=?'); args.append(status)
+        if platform:
+            if platform not in HISTORY_PLATFORMS:raise ValueError('Invalid history platform')
+            prefixes = [f'{scheme}://{host}/%' for host in HISTORY_PLATFORMS[platform] for scheme in ('https', 'http')]
+            clauses.append('(' + ' OR '.join('lower(url) LIKE ?' for _ in prefixes) + ')')
+            args.extend(prefixes)
+        if media_type:
+            if media_type not in ('video', 'images'):raise ValueError('Invalid history media type')
+            clauses.append('media_type=?');args.append(media_type)
         where = ' WHERE ' + ' AND '.join(clauses) if clauses else ''
         with self.lock:
             total = self.db.execute('SELECT COUNT(*) FROM jobs' + where, args).fetchone()[0]

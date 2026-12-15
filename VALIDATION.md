@@ -1,12 +1,14 @@
-# XSave Windows 1.4.1 验证记录
+# XSave Windows 1.5.0 验证记录
 
 日期：2026-12-15（Asia/Shanghai）。
 
-本轮只增加链接输入框右上角的“清除”按钮。点击后清空输入文字并回到输入框；Android 同时清空页面草稿，避免返回首页后恢复旧文字。
+下载历史新增平台（全部平台、X / Twitter、YouTube、小红书）和类型（全部类型、视频、图片）选择，与搜索、状态筛选同时生效。切换条件会重置分页；列表与总数使用同一查询条件。
 
-- Windows 46 项现有回归测试通过。
-- Windows Qt 交互检查：粘贴包含标题、表情和链接的分享文字，点击清除后输入为空且获得焦点；重复清除正常，再次粘贴正常，剪贴板内容保持不变。
-- Android 31 项 JVM 测试通过，lint 0 errors / 13 warnings；正式安装包和隔离功能检查模块均编译通过。
-- PyInstaller 成品程序启动检查通过；EXE 未做 Authenticode 签名。
+- Windows 49 项回归测试通过。新增验证跨平台/类型/状态/关键词组合、分页和总数、域名边界、旧视频历史、重新打开数据库、切换筛选及往返历史页面。
+- 平台根据原始帖子链接分类，FxTwitter / VxTwitter 解析的记录仍属于 X；小红书长短链接均可分类。Windows 沿用已有 media_type 列。
+- Android 31 项 JVM 测试及 lint 通过（0 errors / 13 warnings），正式 APK 与隔离功能测试模块编译通过。
+- 将实际编译的 Android 查询方法在宿主 JVM 调用，生成 SQL 并在宿主 SQLite 上执行：36 种平台/类型/状态组合、总数、分页限制和含 % / _ 的字面搜索通过。此检查不等同于 Android 设备测试。
+- Android 数据库版本从 1 升级到 2，事务内添加 media_type 查询列并从旧 JSON 回填图片类型，保留原始记录、图片 URI 和文件名；早期视频记录默认归为视频。已新增迁移与组合查询的设备测试代码，本轮仅编译，未在设备运行。
+- Qt 筛选界面与组合结果已检查；PyInstaller 程序启动检查通过。EXE 未做 Authenticode 签名。
 
-本轮未重复联网媒体下载。图片、视频与后台功能的已有验证见[上一版本记录](https://github.com/mwmnvnmwm/XSave/blob/v1.4.0/VALIDATION.md)。
+本轮未重复联网媒体下载；此前功能验证见[上一版本记录](https://github.com/mwmnvnmwm/XSave/blob/v1.4.1/VALIDATION.md)。

@@ -6,8 +6,8 @@
 
 | 平台 | 当前版本 | 下载 | 源码与使用说明 |
 | --- | --- | --- | --- |
-| Android 10+ | 1.5.1 | [主流手机 ARM64 APK](https://github.com/mwmnvnmwm/XSave/releases/download/android-v1.5.1/XSave-1.5.1-arm64-v8a.apk) · [其他架构及校验文件](https://github.com/mwmnvnmwm/XSave/releases/tag/android-v1.5.1) | [android/](android/README.md) |
-| Windows 10 1809+ / 11 x64 | 1.4.1 | [免安装 ZIP](https://github.com/mwmnvnmwm/XSave/releases/download/v1.4.1/XSave-Windows-1.4.1-x64.zip) | 本页下方；桌面源码位于仓库根目录 |
+| Android 10+ | 1.6.0 | [主流手机 ARM64 APK](https://github.com/mwmnvnmwm/XSave/releases/download/android-v1.6.0/XSave-1.6.0-arm64-v8a.apk) · [其他架构及校验文件](https://github.com/mwmnvnmwm/XSave/releases/tag/android-v1.6.0) | [android/](android/README.md) |
+| Windows 10 1809+ / 11 x64 | 1.5.0 | [免安装 ZIP](https://github.com/mwmnvnmwm/XSave/releases/download/v1.5.0/XSave-Windows-1.5.0-x64.zip) | 本页下方；桌面源码位于仓库根目录 |
 
 Android 使用方式：在 X 或 YouTube 中点“分享” → XSave，或将小红书帖子的整段“复制链接”文字粘贴进应用，先解析链接，确认后下载到相册 `Movies/XSave`。已有官方版本直接覆盖安装以保留历史；不要先卸载。备用解析默认关闭，可在应用首页启用。
 
@@ -15,13 +15,15 @@ Android 支持后台下载：开始后可切换应用或锁屏，通知栏显示
 
 ## Windows 版
 
-普通使用者请从 Releases 下载 `XSave-Windows-1.4.1-x64.zip`；GitHub 自动生成的 Source code 压缩包是源码，不是可运行程序。
+普通使用者请从 Releases 下载 `XSave-Windows-1.5.0-x64.zip`；GitHub 自动生成的 Source code 压缩包是源码，不是可运行程序。
 
 ![XSave 桌面界面](docs/desktop.png)
 
 ![画质选择界面（示例数据）](docs/quality.png)
 
 ## 使用
+
+下载历史支持组合筛选：平台（全部平台、X / Twitter、YouTube、小红书）、类型（全部类型、视频、图片）、状态与关键词。切换条件后重新计算记录数和分页；已有历史自动参与分类。
 
 链接输入框右上角新增“清除”按钮，一键清空上次粘贴的分享文字，并回到输入框，方便粘贴下一条链接。
 
@@ -102,7 +104,7 @@ python -m venv .venv
 
 先展开官方分享短链接，在跳到登录页之前提取原帖地址；保留访问需要的分享参数。兼容官方登录跳转中的原帖地址，不需要登录账号。限制跳转次数、网络超时和目标域名；暂停或删除后丢弃迟到的解析结果。旧版失败任务可在更新后直接重试。
 
-### X 备用解析改进（Android 1.5.1 / Windows 1.4.1）
+### X 备用解析改进（Android 1.6.0 / Windows 1.5.0）
 
 某些可正常播放的推文，在匿名接口中返回可见性提示，FxTwitter 也可能返回 404；这不证明推文已删除。新增独立的“备用解析（VxTwitter）”开关，默认关闭。安卓在首页开启，Windows 在设置中开启并保存，再重试原任务。FxTwitter 可以保持关闭，也能使用 VxTwitter。
 

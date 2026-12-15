@@ -113,7 +113,7 @@ class JobCard(QFrame):
         super().__init__();self.setObjectName('card');self.window=window;self.job_id=job['id'];self.cover_path=''
         outer=QVBoxLayout(self);outer.setContentsMargins(16,14,16,12);outer.setSpacing(7)
         top=QHBoxLayout();top.setSpacing(16);outer.addLayout(top)
-        self.cover=label('视频封面');self.cover.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.cover=label('封面');self.cover.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.cover.setFixedSize(112,84);self.cover.setStyleSheet('background:#e9eee3;border-radius:8px;color:#8b9b86;font-size:11px;')
         top.addWidget(self.cover)
         text=QVBoxLayout();text.setSpacing(5);top.addLayout(text,1)
@@ -245,14 +245,22 @@ class MainWindow(QMainWindow):
 
     def history_page(self):
         page,layout=self.page_base('下载历史','封面、下载结果和原链接，都留在这里。')
-        row=QHBoxLayout();self.search=QLineEdit();self.search.setPlaceholderText('搜索标题、作者或视频编号');row.addWidget(self.search,1)
+        row=QHBoxLayout();self.search=QLineEdit();self.search.setPlaceholderText('搜索标题、作者或帖子编号');row.addWidget(self.search,1)
         self.filter=QComboBox()
         for title,value in (('全部任务',''),('已完成','done'),('进行中','active'),('未完成','failed')):self.filter.addItem(title,value)
         row.addWidget(self.filter);layout.addLayout(row)
+        filters=QHBoxLayout()
+        filters.addWidget(label('平台','hint'));self.platform_filter=QComboBox();self.platform_filter.setAccessibleName('按平台筛选下载历史')
+        for title,value in (('全部平台',''),('X / Twitter','x'),('YouTube','youtube'),('小红书','xiaohongshu')):self.platform_filter.addItem(title,value)
+        filters.addWidget(self.platform_filter)
+        filters.addWidget(label('类型','hint'));self.type_filter=QComboBox();self.type_filter.setAccessibleName('按类型筛选下载历史')
+        for title,value in (('全部类型',''),('视频','video'),('图片','images')):self.type_filter.addItem(title,value)
+        filters.addWidget(self.type_filter);filters.addStretch();layout.addLayout(filters)
         self.history_count=label('','muted');layout.addWidget(self.history_count)
         self.history=JobList(self);layout.addWidget(self.history,1)
         self.more=button('加载更多',self.load_more);layout.addWidget(self.more)
         self.search.textChanged.connect(self.reset_history);self.filter.currentIndexChanged.connect(self.reset_history)
+        self.platform_filter.currentIndexChanged.connect(self.reset_history);self.type_filter.currentIndexChanged.connect(self.reset_history)
         return page
 
     def settings_page(self):
@@ -349,7 +357,8 @@ class MainWindow(QMainWindow):
         self.fallback_hint.setText('备用解析已启用 · 可在设置中关闭 →' if settings['fallback'] or settings['vx_fallback'] else '部分推文解析失败？在设置中启用备用解析 →')
         if self.pages.currentIndex()==0:self.recent.refresh(rows)
         if self.pages.currentIndex()==1:
-            rows,total=self.store.list(self.search.text().strip(),self.filter.currentData(),self.history_limit)
+            rows,total=self.store.list(self.search.text().strip(),self.filter.currentData(),self.history_limit,
+                                       platform=self.platform_filter.currentData(),media_type=self.type_filter.currentData())
             self.history.refresh(rows,True);self.history_count.setText(f'共 {total} 条记录 · 已显示 {len(rows)} 条');self.more.setVisible(len(rows)<total)
 
         if self.auto_prompt and self.isVisible() and not self.quality_dialog_open:

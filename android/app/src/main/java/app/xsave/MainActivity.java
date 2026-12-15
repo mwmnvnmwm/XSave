@@ -28,7 +28,7 @@ public final class MainActivity extends Activity {
     private LinearLayout history;
     private String rendered="";
     private boolean historyMode=false;
-    private int historyFilter=0,historyLimit=20;
+    private int historyFilter=0,historyPlatform=0,historyType=0,historyLimit=20;
     private String historySearch="",draft="";
     private TextView historyCount;
     private TextView backgroundStatus;
@@ -43,6 +43,7 @@ public final class MainActivity extends Activity {
         if(state!=null){
             historyMode=state.getBoolean("historyMode");historyFilter=state.getInt("historyFilter");
             historyLimit=state.getInt("historyLimit",20);historySearch=state.getString("historySearch","");
+            historyPlatform=state.getInt("historyPlatform",0);historyType=state.getInt("historyType",0);
             draft=state.getString("draft","");
         }
         buildUi();
@@ -60,6 +61,7 @@ public final class MainActivity extends Activity {
         super.onSaveInstanceState(state);
         state.putBoolean("historyMode",historyMode);state.putInt("historyFilter",historyFilter);
         state.putInt("historyLimit",historyLimit);state.putString("historySearch",historySearch);
+        state.putInt("historyPlatform",historyPlatform);state.putInt("historyType",historyType);
         state.putString("draft",historyMode?draft:input.getText().toString());
     }
     @Override public void onBackPressed(){if(historyMode)showHome();else super.onBackPressed();}
@@ -166,7 +168,7 @@ public final class MainActivity extends Activity {
         TextView note=text("平台接口变化导致下载失败时，可更新引擎后重试。\n请确保手机网络能够访问对应视频平台。",12,MUTED,false);
         note.setLineSpacing(dp(3),1); page.addView(note);
         TextView about=text("使用说明与开源信息",12,GREEN,true); about.setPadding(0,dp(18),0,dp(12));
-        about.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("XSave 1.5.1")
+        about.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("XSave 1.6.0")
             .setMessage("使用方法\n在 X、YouTube 或小红书 中点分享 → 更多应用 → XSave。也支持 Shorts 短视频链接。小红书可在帖子中复制链接，再将整段分享文字粘贴到首页，无需手动删除标题或表情。小红书图文帖会按顺序逐张保存图片，不生成 ZIP；视频封面不会当作图集。\n\n同一推文的多个视频会全部下载。YouTube 仅下载分享的单个视频，不下载整个播放列表。画质按分辨率、帧率、码率选择，不重新压缩。\n\n支持 Android 10 及以上。当前不导入登录凭据，不支持私密推文和直播。\n\n默认直接连接对应视频平台。分别开启 FxTwitter / VxTwitter 备用解析后，X 解析失败时会向对应第三方发送推文编号，对方可见请求 IP；视频仍从 X 的 CDN 下载。可在首页随时关闭，关闭后不发起新的备用解析请求。第三方服务可能暂时不可用或缺少部分格式，最高画质以实际返回的格式为准。\n\n无自建服务器、广告或统计。更新引擎时连接 GitHub。请仅保存你有权下载的内容。\n\n开源组件：yt-dlp、youtubedl-android、FFmpeg。应用源码与许可证随安装包提供，详见项目 THIRD_PARTY.md。")
             .setPositiveButton("知道了",null).show());
         page.addView(about);
@@ -228,7 +230,7 @@ public final class MainActivity extends Activity {
         page.addView(text("下载历史",28,INK,true));
         margin(page,text("按时间查看已结束的任务，重启后依然保留。",13,MUTED,false),8,14);
         EditText search=new EditText(this);search.setId(R.id.history_search);
-        search.setSingleLine(true);search.setTextSize(14);search.setHint("搜索视频标题、作者或视频编号");
+        search.setSingleLine(true);search.setTextSize(14);search.setHint("搜索标题、作者或帖子编号");
         search.setPadding(dp(12),dp(12),dp(12),dp(12));search.setBackground(shape(Color.WHITE,12));
         search.setText(historySearch);margin(page,search,0,12);
         search.addTextChangedListener(new TextWatcher(){
@@ -251,15 +253,36 @@ public final class MainActivity extends Activity {
             public void onNothingSelected(android.widget.AdapterView<?> p){}
         });
         page.addView(filter,new LinearLayout.LayoutParams(-1,dp(48)));
+        LinearLayout categories=row();
+        Spinner platform=new Spinner(this);platform.setId(R.id.history_platform);platform.setContentDescription("按平台筛选下载历史");
+        ArrayAdapter<String> platforms=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,new String[]{"全部平台","X / Twitter","YouTube","小红书"});
+        platforms.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);platform.setAdapter(platforms);platform.setSelection(historyPlatform);
+        platform.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
+            public void onItemSelected(AdapterView<?> p,View v,int position,long id){
+                if(historyPlatform!=position){historyPlatform=position;historyLimit=20;rendered="";renderJobs();}
+            }
+            public void onNothingSelected(AdapterView<?> p){}
+        });
+        categories.addView(platform,new LinearLayout.LayoutParams(0,dp(48),1));
+        Spinner type=new Spinner(this);type.setId(R.id.history_type);type.setContentDescription("按类型筛选下载历史");
+        ArrayAdapter<String> types=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,new String[]{"全部类型","视频","图片"});
+        types.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);type.setAdapter(types);type.setSelection(historyType);
+        type.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
+            public void onItemSelected(AdapterView<?> p,View v,int position,long id){
+                if(historyType!=position){historyType=position;historyLimit=20;rendered="";renderJobs();}
+            }
+            public void onNothingSelected(AdapterView<?> p){}
+        });
+        categories.addView(type,new LinearLayout.LayoutParams(0,dp(48),1));page.addView(categories);
         historyCount=text("",12,MUTED,false);margin(page,historyCount,4,14);
         history=column();page.addView(history);
         loadMore=button("加载更多",false);loadMore.setOnClickListener(v->{historyLimit+=20;rendered="";renderJobs();});
         margin(page,loadMore,8,12);setContentView(scroll);
     }
     private void renderJobs() {
-        List<Jobs.Job> jobs=historyMode?Jobs.history(this,historyFilter,historySearch,historyLimit):Jobs.recent(this);
-        int total=historyMode?Jobs.historyCount(this,historyFilter,historySearch):jobs.size();
-        StringBuilder key=new StringBuilder(historyMode+"|"+historyFilter+"|"+historySearch+"|"+historyLimit+"|"+total);
+        List<Jobs.Job> jobs=historyMode?Jobs.history(this,historyFilter,historySearch,historyLimit,historyPlatform,historyType):Jobs.recent(this);
+        int total=historyMode?Jobs.historyCount(this,historyFilter,historySearch,historyPlatform,historyType):jobs.size();
+        StringBuilder key=new StringBuilder(historyMode+"|"+historyFilter+"|"+historyPlatform+"|"+historyType+"|"+historySearch+"|"+historyLimit+"|"+total);
         for(Jobs.Job j:jobs){
             key.append(j.json());
             if(!DownloadService.UPDATE.equals(j.url))key.append(Covers.file(this,j.id).lastModified());

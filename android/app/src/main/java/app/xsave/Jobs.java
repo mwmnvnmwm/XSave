@@ -59,9 +59,9 @@ final class Jobs {
     }
     private static final class Store extends SQLiteOpenHelper {
         private final Context context;
-        Store(Context c){super(c,"xsave-history.db",null,1);context=c;}
+        Store(Context c){super(c,"xsave-history.db",null,2);context=c;}
         @Override public void onCreate(SQLiteDatabase db){
-            db.execSQL("CREATE TABLE jobs (id TEXT PRIMARY KEY, url TEXT NOT NULL, state TEXT NOT NULL, created INTEGER NOT NULL, title TEXT NOT NULL, json TEXT NOT NULL)");
+            db.execSQL("CREATE TABLE jobs (id TEXT PRIMARY KEY, url TEXT NOT NULL, state TEXT NOT NULL, created INTEGER NOT NULL, title TEXT NOT NULL, json TEXT NOT NULL, media_type TEXT NOT NULL DEFAULT 'video')");
             db.execSQL("CREATE INDEX jobs_created ON jobs(created DESC)");
             db.execSQL("CREATE INDEX jobs_state_url ON jobs(state,url)");
             // SQLiteOpenHelper wraps creation + migration in one transaction.
@@ -76,11 +76,27 @@ final class Jobs {
                 }
             }catch(Exception e){throw new IllegalStateException("旧版历史记录迁移失败，原记录仍然保留",e);}
         }
-        @Override public void onUpgrade(SQLiteDatabase db,int oldVersion,int newVersion){}
+        @Override public void onUpgrade(SQLiteDatabase db,int oldVersion,int newVersion){
+            if(oldVersion<2){
+                db.execSQL("ALTER TABLE jobs ADD COLUMN media_type TEXT NOT NULL DEFAULT 'video'");
+                // Rebuild the query column from existing JSON inside the upgrade transaction.
+                // Older video-only records have no mediaType field and retain the video default.
+                List<String> images=new ArrayList<>();
+                try(Cursor cursor=db.query("jobs",new String[]{"id","json"},null,null,null,null,null)){
+                    while(cursor.moveToNext()){
+                        try{
+                            if("images".equals(new JSONObject(cursor.getString(1)).optString("mediaType")))images.add(cursor.getString(0));
+                        }catch(Exception e){throw new IllegalStateException("历史类型迁移失败，原记录仍然保留",e);}
+                    }
+                }
+                ContentValues value=new ContentValues();value.put("media_type","images");
+                for(String id:images)db.update("jobs",value,"id=?",new String[]{id});
+            }
+        }
     }
     private static ContentValues values(Job j){
         ContentValues v=new ContentValues();v.put("id",j.id);v.put("url",j.url);v.put("state",j.state);
-        v.put("created",j.created);v.put("title",j.title+" "+j.author);v.put("json",j.json().toString());return v;
+        v.put("created",j.created);v.put("media_type","images".equals(j.mediaType)?"images":"video");v.put("title",j.title+" "+j.author);v.put("json",j.json().toString());return v;
     }
     private static List<Job> query(Context c,String where,String[] args,String limit){
         List<Job> jobs=new ArrayList<>();
@@ -121,10 +137,24 @@ final class Jobs {
         if(hasActive(c,url))return null;
         Job j=new Job();j.id=UUID.randomUUID().toString();j.url=url;save(c,j);return j;
     }
-    private static String where(int filter){
+    private static String where(int filter,int platform,int type){
         String s="url!='__update__' AND state NOT IN ('queued','running','choosing')";
         if(filter==1)s+=" AND state='done'";
         if(filter==2)s+=" AND state!='done'";
+        String[][] hosts={
+            {},
+            {"x.com","www.x.com","mobile.x.com","twitter.com","www.twitter.com","mobile.twitter.com","video.twimg.com"},
+            {"youtube.com","www.youtube.com","m.youtube.com","music.youtube.com","youtu.be","www.youtu.be"},
+            {"xiaohongshu.com","www.xiaohongshu.com","xhslink.com","www.xhslink.com"}
+        };
+        if(platform<0 || platform>=hosts.length || type<0 || type>2)throw new IllegalArgumentException("Invalid history filter");
+        if(platform>0){
+            List<String> terms=new ArrayList<>();
+            for(String host:hosts[platform])for(String scheme:new String[]{"https","http"})
+                terms.add("lower(url) LIKE '"+scheme+"://"+host+"/%'");
+            s+=" AND ("+String.join(" OR ",terms)+")";
+        }
+        if(type>0)s+=" AND media_type='"+(type==1?"video":"images")+"'";
         return s+" AND (title LIKE ? ESCAPE '\\' OR url LIKE ? ESCAPE '\\')";
     }
     private static String[] searchArgs(String search){
@@ -132,10 +162,16 @@ final class Jobs {
         return new String[]{pattern,pattern};
     }
     static synchronized List<Job> history(Context c,int filter,String search,int limit){
-        return query(c,where(filter),searchArgs(search),Integer.toString(Math.max(1,limit)));
+        return history(c,filter,search,limit,0,0);
+    }
+    static synchronized List<Job> history(Context c,int filter,String search,int limit,int platform,int type){
+        return query(c,where(filter,platform,type),searchArgs(search),Integer.toString(Math.max(1,limit)));
     }
     static synchronized int historyCount(Context c,int filter,String search){
-        try(Cursor cursor=store(c).getReadableDatabase().rawQuery("SELECT COUNT(*) FROM jobs WHERE "+where(filter),searchArgs(search))){
+        return historyCount(c,filter,search,0,0);
+    }
+    static synchronized int historyCount(Context c,int filter,String search,int platform,int type){
+        try(Cursor cursor=store(c).getReadableDatabase().rawQuery("SELECT COUNT(*) FROM jobs WHERE "+where(filter,platform,type),searchArgs(search))){
             return cursor.moveToFirst()?cursor.getInt(0):0;
         }
     }

@@ -115,6 +115,39 @@ public final class FeatureTest extends InstrumentationTestCase {
         assertEquals(1,Jobs.historyCount(context,0,""));
         assertTrue(context.getSharedPreferences("jobs",0).contains("list"));
     }
+    public void testVersionOneHistoryMigratesImageTypesWithoutLosingFiles() throws Exception {
+        android.database.sqlite.SQLiteDatabase db=context.openOrCreateDatabase("xsave-history.db",0,null);
+        db.execSQL("CREATE TABLE jobs (id TEXT PRIMARY KEY,url TEXT NOT NULL,state TEXT NOT NULL,created INTEGER NOT NULL,title TEXT NOT NULL,json TEXT NOT NULL)");
+        Jobs.Job photo=job("old-photo","图片","done",1);photo.url="https://xhslink.com/o/fixture";photo.mediaType="images";
+        photo.uris.add("content://media/external/images/media/99");photo.names.add("001.jpg");
+        Jobs.Job video=job("old-video","视频","done",2);JSONObject videoJson=video.json();videoJson.remove("mediaType");
+        for(Jobs.Job j:new Jobs.Job[]{photo,video})db.execSQL("INSERT INTO jobs VALUES (?,?,?,?,?,?)",new Object[]{j.id,j.url,j.state,j.created,j.title,j==photo?j.json().toString():videoJson.toString()});
+        db.setVersion(1);db.close();
+        assertEquals(1,Jobs.historyCount(context,0,"",3,2));
+        assertEquals(1,Jobs.historyCount(context,0,"",1,1));
+        assertEquals("001.jpg",Jobs.find(context,photo.id).names.get(0));
+        assertEquals(photo.uris.get(0),Jobs.find(context,photo.id).uris.get(0));
+        Jobs.closeForTests();assertEquals(2,Jobs.historyCount(context,0,""));
+    }
+    public void testCombinedPlatformTypeSearchAndPaging() throws Exception {
+        for(int i=0;i<25;i++){
+            Jobs.Job photo=job("photo-"+i,"Gallery "+i,"done",i+1);
+            photo.url="https://xhslink.com/o/image"+i;photo.mediaType="images";Jobs.save(context,photo);
+        }
+        Jobs.Job video=job("xhs-video","Gallery video","failed",30);video.url="https://www.xiaohongshu.com/explore/0123456789abcdef01234567";Jobs.save(context,video);
+        Jobs.Job youtube=job("youtube","Tube","done",31);youtube.url="https://youtu.be/AbCd_12-xyz";Jobs.save(context,youtube);
+        Jobs.Job legacy=job("legacy-x","Tweet","done",32);legacy.url="http://mobile.twitter.com/user/status/12345";Jobs.save(context,legacy);
+        Jobs.Job spoof=job("spoof","Fake","done",33);spoof.url="https://x.com.evil/i/status/12345";Jobs.save(context,spoof);
+        assertEquals(25,Jobs.historyCount(context,1,"Gallery",3,2));
+        assertEquals(20,Jobs.history(context,1,"Gallery",20,3,2).size());
+        assertEquals(25,Jobs.history(context,1,"Gallery",40,3,2).size());
+        assertEquals(1,Jobs.historyCount(context,2,"Gallery",3,1));
+        assertEquals(0,Jobs.historyCount(context,1,"",3,1));
+        assertEquals(1,Jobs.historyCount(context,0,"",2,1));
+        assertEquals(1,Jobs.historyCount(context,0,"",1,1));
+        assertEquals(0,Jobs.historyCount(context,0,"",1,2));
+        assertEquals(29,Jobs.historyCount(context,0,""));
+    }
     public void testMoreThan100HistoryRowsAndPaging(){
         for(int i=1;i<=135;i++)Jobs.save(context,job("row-"+i,"视频 "+i,"done",i));
         Jobs.closeForTests();
