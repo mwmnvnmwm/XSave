@@ -226,7 +226,7 @@ class Store:
     def settings(self):
         with self.lock:
             values = {'output_dir': str(Path.home() / 'Videos' / 'XSave'), 'fallback': False, 'vx_fallback': False,
-                      'proxy_mode': 'system', 'proxy_url': ''}
+                      'proxy_mode': 'system', 'proxy_url': '', 'auto_updates': True, 'update_checked': 0}
             values.update({r['key']: json.loads(r['value']) for r in self.db.execute('SELECT * FROM settings')})
             return values
 

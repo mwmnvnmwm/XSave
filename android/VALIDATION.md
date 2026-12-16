@@ -1,14 +1,13 @@
-# XSave Android 1.6.0 验证记录
+# XSave Android 1.7.0 验证记录
 
-日期：2026-12-15（Asia/Shanghai）。
+日期：2026-12-16（Asia/Shanghai）。
 
-下载历史新增平台（全部平台、X / Twitter、YouTube、小红书）和类型（全部类型、视频、图片）选择，与搜索、状态筛选同时生效。切换条件会重置分页；列表与总数使用同一查询条件。
+新增软件更新：启动时每天最多检查一次本项目 GitHub 正式发行版，可关闭/手动检查；按手机 ABI 选 APK，通过 DownloadManager 下载，校验 SHA-256、包名、递增 versionCode、versionName 和当前安装签名后，使用受限的只读 content URI 打开系统安装器。系统权限和安装确认仍由用户操作。
 
-- Windows 49 项回归测试通过。新增验证跨平台/类型/状态/关键词组合、分页和总数、域名边界、旧视频历史、重新打开数据库、切换筛选及往返历史页面。
-- 平台根据原始帖子链接分类，FxTwitter / VxTwitter 解析的记录仍属于 X；小红书长短链接均可分类。Windows 沿用已有 media_type 列。
-- Android 31 项 JVM 测试及 lint 通过（0 errors / 13 warnings），正式 APK 与隔离功能测试模块编译通过。
-- 将实际编译的 Android 查询方法在宿主 JVM 调用，生成 SQL 并在宿主 SQLite 上执行：36 种平台/类型/状态组合、总数、分页限制和含 % / _ 的字面搜索通过。此检查不等同于 Android 设备测试。
-- Android 数据库版本从 1 升级到 2，事务内添加 media_type 查询列并从旧 JSON 回填图片类型，保留原始记录、图片 URI 和文件名；早期视频记录默认归为视频。已新增迁移与组合查询的设备测试代码，本轮仅编译，未在设备运行。
-- 三个 ABI 均验证版本 1.6.0 / versionCode 12、包名 app.xsave，签名与旧版本相同。ADB 未连接设备，筛选界面、旋转恢复和历史迁移未做真机验证。
+- 33 项 Android JVM 单元测试通过（含数字版本比较与无效版本拒绝）；lint 通过，0 errors / 16 warnings。
+- 正式版三种 ABI、隔离功能测试 APK 和设备测试 APK 均成功构建。包名 app.xsave、版本 1.7.0 / versionCode 13。
+- 三个 APK 均通过 apksigner 校验，沿用原证书 SHA-256：38019b3f4232f57dc0d0856f42f30ffdfd22b664bd4927e9e8b05831bed008c7。
+- 新增设备测试覆盖 Android/Windows 发行区分、预发布过滤、ABI、缺失摘要/错误 URL 拒绝，以及 APK provider 其他路径和写访问拒绝。本轮仅编译，未在设备执行。
+- 70 项 Windows 回归测试和 20 项共用解析器 Python 测试通过。没有修改媒体解析与下载流程、数据库版本和历史内容。
 
-本轮未重复联网媒体下载；此前功能验证见[上一版本记录](https://github.com/mwmnvnmwm/XSave/blob/android-v1.5.1/android/VALIDATION.md)。
+ADB 当前未连接安卓设备。本轮未真机验证系统下载通知、未知来源授权、安装确认与覆盖升级后的界面恢复；以上构建和签名检查不等同于真机更新验收。本轮没有重复媒体联网下载。此前验证见 [1.6.0 验证记录](https://github.com/mwmnvnmwm/XSave/blob/android-v1.6.0/android/VALIDATION.md)。

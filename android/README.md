@@ -1,8 +1,14 @@
-# XSave 1.6.0 · 安卓 X / YouTube / 小红书 视频与图片下载
+# XSave 1.7.0 · 安卓 X / YouTube / 小红书 视频与图片下载
 
-[下载 Android 1.6.0](https://github.com/mwmnvnmwm/XSave/releases/tag/android-v1.6.0) · [直接下载主流手机 APK](https://github.com/mwmnvnmwm/XSave/releases/download/android-v1.6.0/XSave-1.6.0-arm64-v8a.apk)
+[下载 Android 1.7.0](https://github.com/mwmnvnmwm/XSave/releases/tag/android-v1.7.0) · [直接下载主流手机 APK](https://github.com/mwmnvnmwm/XSave/releases/download/android-v1.7.0/XSave-1.7.0-arm64-v8a.apk)
 
 Android 10+ 的个人视频与图片下载应用。支持小红书视频复制链接、X 推文与 YouTube 单视频（含 Shorts）分享；解析该推文的全部视频或分享的单个 YouTube 视频，逐个选择画质并确认后下载，保存到相册的 `Movies/XSave`。
+
+## 1.7.0 软件自动更新
+
+启动时每天最多检查一次本项目 GitHub 正式发行版；首页“软件更新”可关闭自动检查、手动检查或安装已下载的新版。自动选择适合手机的 APK，在系统下载服务中下载，完成后校验 SHA-256、包名、版本号和原签名，再打开安卓安装界面。首次需允许 XSave 安装未知应用，每次覆盖安装仍需系统确认；不要先卸载，历史及媒体会保留。旧版本首次需手动安装 1.7.0 一次。
+
+检查连接 api.github.com，下载连接 GitHub 发行文件服务；不上传帖子链接、Cookie 或历史。“更新解析引擎”仍独立使用。版本 1.7.0 / versionCode 13，沿用原签名。
 
 ## 1.6.0 历史分类筛选
 
@@ -75,7 +81,7 @@ Android 10+ 的个人视频与图片下载应用。支持小红书视频复制�
 
 ## 安装与使用
 
-1. 将 `XSave-1.6.0-arm64-v8a.apk` 传到安卓手机并覆盖安装。系统提示时，为打开 APK 的文件管理器允许“安装未知应用”。
+1. 将 `XSave-1.7.0-arm64-v8a.apk` 传到安卓手机并覆盖安装。系统提示时，为打开 APK 的文件管理器允许“安装未知应用”。
 2. 在 X 或 YouTube 中点“分享” → “分享到其他应用” → “XSave · 视频与图片下载”；小红书可直接复制帖子的分享文字，在首页点“粘贴”。
 3. 小红书图文帖解析后自动逐张保存；视频默认开始解析，列出可用画质；选好后点“下载所选画质”才进入下载队列。可以离开应用；通知栏和应用首页均显示进度。
 4. 下载完成后从相册的 XSave 文件夹查看，或点记录里的“查看图片” / “查看视频”。

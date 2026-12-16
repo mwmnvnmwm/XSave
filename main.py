@@ -1,3 +1,10 @@
+# Update helper runs before loading Qt and never opens a second application window.
+import sys
+if __name__ == '__main__' and len(sys.argv) == 3 and sys.argv[1] == '--apply-update':
+    from xsave.updates import apply_update
+    apply_update(sys.argv[2])
+    raise SystemExit(0)
+
 import argparse
 import json
 import os
@@ -35,7 +42,7 @@ def main():
         QMessageBox.critical(None,'XSave 遇到错误',str(value)+'\n\n详情已保存在应用数据目录的 last-error.log。')
     sys.excepthook=exception_handler
     store=Store(root);store.recover()
-    window=MainWindow(store,start_worker=not args.smoke_test);window.auto_prompt=not bool(args.integration_test or args.smoke_test);window.show()
+    window=MainWindow(store,start_worker=not args.smoke_test,enable_updates=not (args.smoke_test or args.integration_test));window.auto_prompt=not bool(args.integration_test or args.smoke_test);window.show()
     if args.smoke_test:
         def smoke():
             window.grab().save(str(root/'smoke-screen.png'))

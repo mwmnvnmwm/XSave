@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 import os
+import sys
+import subprocess
 from pathlib import Path
 import threading
 import time
@@ -11,9 +13,10 @@ from PySide6.QtGui import QIcon, QPixmap, QDesktopServices, QKeySequence, QShort
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QFrame, QLabel, QPushButton,
     QVBoxLayout, QHBoxLayout, QStackedWidget, QPlainTextEdit, QLineEdit, QCheckBox, QComboBox,
     QFileDialog, QMessageBox, QDialog, QDialogButtonBox, QProgressBar, QScrollArea,
-    QSystemTrayIcon, QMenu, QInputDialog, QListWidget)
+    QSystemTrayIcon, QMenu, QInputDialog, QListWidget, QProgressDialog)
 
 from . import VERSION
+from . import updates
 from .core import Store, Downloader, ACTIVE, RESOURCE_ROOT, parse_video, proxy_value, video_id
 
 STYLE = '''
@@ -188,9 +191,39 @@ class JobList(QWidget):
         self.empty.setText('没有符合条件的历史记录' if history else '还没有下载任务\n粘贴一条 X、YouTube 链接或小红书帖子，开始你的第一份收藏。')
 
 
+class AppUpdateWorker(QThread):
+    result=Signal(object)
+    failure=Signal(str)
+    progress=Signal(int)
+    phase=Signal(str)
+    def __init__(self,store,release=None):
+        super().__init__();self.store=store;self.release=release
+    def check(self):
+        if self.isInterruptionRequested():raise RuntimeError('已取消更新')
+    def run(self):
+        try:
+            proxy=proxy_value(self.store.settings())
+            if self.release is None:
+                result=updates.check_release(VERSION,proxy,self.check)
+                self.store.save_settings({'update_checked':time.time()});self.result.emit(result)
+            else:
+                archive=updates.download(self.release,self.store.root/'updates',proxy,self.check,
+                                         lambda count,total:self.progress.emit(int(count*100/total)))
+                self.phase.emit('下载完成，正在校验并准备安装文件…')
+                self.check();plan,stage=updates.make_plan(archive,self.release,self.store.root,Path(sys.executable).resolve().parent,self.check)
+                self.check();self.result.emit({'plan':str(plan),'stage':str(stage),'version':self.release['version']})
+        except Exception as error:self.failure.emit(str(error))
+
+
 class MainWindow(QMainWindow):
-    def __init__(self,store,start_worker=True):
+    def __init__(self,store,start_worker=True,enable_updates=None):
         super().__init__();self.store=store;self.worker=QueueWorker(store);self.history_limit=30;self.exiting=False
+        self.update_thread=None;self.update_dialog=None;self.pending_update=self.store.settings().get('pending_update');self.apply_plan=None
+        try:
+            stale=self.pending_update and updates.version(self.pending_update.get('version','0.0.0'))<=updates.version(VERSION)
+        except (ValueError,AttributeError,TypeError):stale=True
+        if stale:
+            self.pending_update=None;self.store.save_settings({'pending_update':None})
         self.auto_prompt=start_worker;self.prompted=set();self.quality_dialog_open=False
         self.setWindowTitle('XSave · X / YouTube / 小红书 视频与图片下载');self.setWindowIcon(app_icon());self.resize(1120,830);self.setMinimumSize(930,690)
         self.setAcceptDrops(True)
@@ -222,6 +255,8 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence('Ctrl+L'),self,lambda:(self.show_page(0),self.input.setFocus()))
         self.refresh()
         if start_worker:self.worker.start()
+        if (enable_updates if enable_updates is not None else start_worker):
+            QTimer.singleShot(2500,self.auto_check_update)
 
     def page_base(self,title,subtitle):
         page=QWidget();layout=QVBoxLayout(page);layout.setContentsMargins(30,30,28,20);layout.setSpacing(14)
@@ -270,6 +305,12 @@ class MainWindow(QMainWindow):
         def section(title):
             card=QFrame();card.setObjectName('card');box=QVBoxLayout(card);box.setContentsMargins(20,18,20,18);box.setSpacing(12)
             box.addWidget(label(title,'section'));layout.addWidget(card);return box
+        update=section('软件更新')
+        self.auto_updates=QCheckBox('启动时自动检查新版（每天最多一次）');self.auto_updates.setChecked(self.store.settings().get('auto_updates',True));update.addWidget(self.auto_updates)
+        self.auto_updates.toggled.connect(lambda enabled:self.store.save_settings({'auto_updates':enabled}))
+        self.update_status=label('当前版本 '+VERSION+' · 从本项目 GitHub 正式发行版更新','muted',True);update.addWidget(self.update_status)
+        update.addWidget(button('检查软件更新',lambda:self.check_update(True)))
+        self.install_button=button('安装已下载的更新',self.install_update,'primary');self.install_button.setVisible(bool(self.pending_update));update.addWidget(self.install_button)
         out=section('保存位置');row=QHBoxLayout();self.output=QLineEdit();row.addWidget(self.output,1);row.addWidget(button('选择文件夹',self.browse_output));out.addLayout(row)
         out.addWidget(label('更改后用于新任务；已有任务重试时仍保存到原目录。','hint',True))
         net=section('网络连接');self.proxy_mode=QComboBox()
@@ -284,6 +325,66 @@ class MainWindow(QMainWindow):
         fallback.addWidget(label('默认关闭。开启后，前面的可用接口都失败时，将推文编号发送给 api.vxtwitter.com，对方可见请求 IP；不发送账号、Cookie 或历史。视频仍来自 X CDN。此接口通常只返回一个格式，画质列表会明确标注。','muted',True))
         layout.addWidget(button('保存设置',self.save_settings,'primary'));layout.addWidget(label('网络设置用于之后开始的任务。关闭备用解析后，不再发起新的备用请求。','hint',True));layout.addStretch()
         self.load_settings();return page
+
+    def auto_check_update(self):
+        settings=self.store.settings()
+        if settings.get('auto_updates',True) and time.time()-settings.get('update_checked',0)>86400:
+            self.store.save_settings({'update_checked':time.time()});self.check_update(False)
+        result=self.store.root/'update-result.json'
+        if result.is_file():
+            try:
+                data=json.loads(result.read_text(encoding='utf-8'));result.unlink()
+                self.update_status.setText('已更新至 '+VERSION if data.get('ok') else '更新未完成：'+data.get('error',''))
+            except Exception:pass
+
+    def check_update(self,manual=True):
+        if self.update_thread and self.update_thread.isRunning():
+            if manual:QMessageBox.information(self,'软件更新','正在检查或下载更新，请稍候。')
+            return
+        self.update_status.setText('正在检查软件更新…')
+        worker=AppUpdateWorker(self.store);self.update_thread=worker
+        worker.result.connect(lambda release:self.offer_update(release,manual))
+        worker.failure.connect(lambda error:self.update_failed(error,manual));worker.start()
+
+    def offer_update(self,release,manual):
+        if not release:
+            self.update_status.setText('当前已是最新版 '+VERSION)
+            if manual:QMessageBox.information(self,'软件更新','当前已是最新版 '+VERSION)
+            return
+        self.update_status.setText('发现新版 '+release['version'])
+        box=QMessageBox(self);box.setWindowTitle('发现新版 '+release['version']);box.setTextFormat(Qt.TextFormat.PlainText)
+        box.setText('下载后可在应用内安装，无需手动解压。\n\n'+release['notes'][:1200]);box.setStandardButtons(QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No)
+        box.button(QMessageBox.StandardButton.Yes).setText('下载更新');box.button(QMessageBox.StandardButton.No).setText('稍后')
+        if box.exec()==QMessageBox.StandardButton.Yes:QTimer.singleShot(100,lambda:self.download_update(release))
+
+    def download_update(self,release):
+        if not getattr(sys,'frozen',False):
+            QMessageBox.information(self,'开发运行模式','自动安装仅在发行版 EXE 中可用。');return
+        if self.update_thread and self.update_thread.isRunning():return
+        dialog=QProgressDialog('正在下载更新包…','取消',0,100,self);dialog.setWindowTitle('更新 XSave');dialog.setAutoClose(False);dialog.setAutoReset(False)
+        worker=AppUpdateWorker(self.store,release);self.update_thread=worker;self.update_dialog=dialog
+        dialog.canceled.connect(worker.requestInterruption);worker.progress.connect(dialog.setValue)
+        worker.phase.connect(dialog.setLabelText)
+        worker.result.connect(self.update_ready);worker.failure.connect(lambda error:self.update_failed(error,True))
+        dialog.show();worker.start()
+
+    def update_failed(self,error,manual):
+        if self.update_dialog:self.update_dialog.close();self.update_dialog=None
+        self.update_status.setText('更新未完成：'+error[:300])
+        if manual:QMessageBox.information(self,'软件更新',error)
+
+    def update_ready(self,result):
+        if self.update_dialog:self.update_dialog.close();self.update_dialog=None
+        self.pending_update=result;self.store.save_settings({'pending_update':result});self.install_button.show();self.update_status.setText('新版 '+result['version']+' 已下载并校验，可重启安装')
+        QMessageBox.information(self,'更新已准备好','新版已下载并校验。请在设置中点击“安装已下载的更新”，程序会重启完成更新。')
+
+    def install_update(self):
+        if not self.pending_update:return
+        rows,_=self.store.list(status='active',limit=100000)
+        if any(row['state'] in ACTIVE for row in rows):
+            QMessageBox.information(self,'等待下载任务','请先完成或暂停当前下载，再安装更新。');return
+        if QMessageBox.question(self,'重启更新','现在关闭程序并安装更新？历史记录和已保存文件会保留。')!=QMessageBox.StandardButton.Yes:return
+        self.apply_plan=self.pending_update;self.exiting=True;self.close();self.exiting=False
 
     def load_settings(self):
         values=self.store.settings();self.output.setText(values['output_dir']);self.fallback.setChecked(values['fallback'])
@@ -442,9 +543,27 @@ class MainWindow(QMainWindow):
         if active:
             answer=QMessageBox.question(self,'退出 XSave','还有下载任务。退出会停止当前下载，未完成的任务下次可手动重试。',QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No,QMessageBox.StandardButton.No)
             if answer!=QMessageBox.StandardButton.Yes:event.ignore();return
+        if self.update_thread and self.update_thread.isRunning():
+            self.update_thread.requestInterruption()
+            if not self.update_thread.wait(16000):
+                QMessageBox.information(self,'正在停止更新','正在等待更新网络请求结束，请稍后退出。');event.ignore();return
         self.timer.stop();self.worker.stop()
         if not self.worker.wait(15000):
             self.timer.start();QMessageBox.information(self,'正在停止','正在等待网络请求结束，请稍后再退出。');event.ignore();return
+        if self.apply_plan:
+            try:
+                plan_path=Path(self.apply_plan['plan']).resolve()
+                if plan_path.parent!=(self.store.root/'updates').resolve():raise ValueError('更新计划目录不正确')
+                plan=json.loads(plan_path.read_text(encoding='utf-8'));plan['pid']=os.getpid()
+                if Path(plan['target']).resolve()!=Path(sys.executable).resolve().parent:raise ValueError('程序位置已改变，请重新下载更新')
+                stage=Path(plan['stage']).resolve()
+                if stage.parent!=plan_path.parent or stage!=Path(self.apply_plan['stage']).resolve() or Path(plan['data']).resolve()!=self.store.root.resolve():raise ValueError('更新目录不正确，请重新下载更新')
+                plan_path.write_text(json.dumps(plan),encoding='utf-8')
+                subprocess.Popen([str(Path(self.apply_plan['stage'])/'XSave.exe'),'--apply-update',self.apply_plan['plan']],
+                                 cwd=self.apply_plan['stage'],creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+            except Exception as error:
+                self.apply_plan=None;self.timer.start();self.worker.downloader.closing.clear();self.worker.start()
+                QMessageBox.warning(self,'无法安装更新',str(error));event.ignore();return
         self.store.recover();self.tray.hide();event.accept();QApplication.instance().quit()
 
     def dragEnterEvent(self,event):

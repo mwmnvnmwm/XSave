@@ -52,9 +52,9 @@ public final class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         if(backgroundStatus!=null)backgroundStatus.setText(BackgroundSettings.status(this));
-        handler.post(refresh);
+        handler.post(refresh);AppUpdates.resume(this);
     }
-    @Override protected void onPause() { handler.removeCallbacks(refresh); handler.removeCallbacks(searchRefresh); super.onPause(); }
+    @Override protected void onPause() { AppUpdates.pause(this);handler.removeCallbacks(refresh); handler.removeCallbacks(searchRefresh); super.onPause(); }
     @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); setIntent(intent); consume(intent); }
 
     @Override protected void onSaveInstanceState(Bundle state){
@@ -163,12 +163,13 @@ public final class MainActivity extends Activity {
         local.setPadding(dp(8),dp(14),0,dp(14));local.setOnClickListener(v->showHistory());titleRow.addView(local);
         margin(page,titleRow,20,4);
         history=column(); page.addView(history);
+        Button appUpdate=button("软件更新 · "+AppUpdates.current(this),false);margin(page,appUpdate,20,8);appUpdate.setOnClickListener(v->AppUpdates.show(this));
         Button update=button("更新解析引擎",false); margin(page,update,20,8);
         update.setOnClickListener(v->enqueue(DownloadService.UPDATE,null));
         TextView note=text("平台接口变化导致下载失败时，可更新引擎后重试。\n请确保手机网络能够访问对应视频平台。",12,MUTED,false);
         note.setLineSpacing(dp(3),1); page.addView(note);
         TextView about=text("使用说明与开源信息",12,GREEN,true); about.setPadding(0,dp(18),0,dp(12));
-        about.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("XSave 1.6.0")
+        about.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("XSave "+AppUpdates.current(this))
             .setMessage("使用方法\n在 X、YouTube 或小红书 中点分享 → 更多应用 → XSave。也支持 Shorts 短视频链接。小红书可在帖子中复制链接，再将整段分享文字粘贴到首页，无需手动删除标题或表情。小红书图文帖会按顺序逐张保存图片，不生成 ZIP；视频封面不会当作图集。\n\n同一推文的多个视频会全部下载。YouTube 仅下载分享的单个视频，不下载整个播放列表。画质按分辨率、帧率、码率选择，不重新压缩。\n\n支持 Android 10 及以上。当前不导入登录凭据，不支持私密推文和直播。\n\n默认直接连接对应视频平台。分别开启 FxTwitter / VxTwitter 备用解析后，X 解析失败时会向对应第三方发送推文编号，对方可见请求 IP；视频仍从 X 的 CDN 下载。可在首页随时关闭，关闭后不发起新的备用解析请求。第三方服务可能暂时不可用或缺少部分格式，最高画质以实际返回的格式为准。\n\n无自建服务器、广告或统计。更新引擎时连接 GitHub。请仅保存你有权下载的内容。\n\n开源组件：yt-dlp、youtubedl-android、FFmpeg。应用源码与许可证随安装包提供，详见项目 THIRD_PARTY.md。")
             .setPositiveButton("知道了",null).show());
         page.addView(about);

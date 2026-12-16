@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from PySide6.QtCore import Qt, QTimer
@@ -16,6 +17,27 @@ app=QApplication.instance() or QApplication([]);app.setStyle('Fusion');app.setSt
 
 
 class UiTests(unittest.TestCase):
+    def test_missing_update_plan_keeps_window_and_download_worker_usable(self):
+        self.window.apply_plan={'plan':str(self.root/'updates/missing.json')}
+        with patch('xsave.ui.QMessageBox.warning') as warning:
+            self.assertFalse(self.window.close());warning.assert_called_once()
+        self.assertIsNone(self.window.apply_plan)
+        self.assertFalse(self.window.worker.downloader.closing.is_set())
+        self.assertTrue(self.window.worker.isRunning())
+
+    def test_update_preference_persists_and_active_download_blocks_install(self):
+        self.window.auto_updates.setChecked(False)
+        self.assertFalse(self.store.settings()['auto_updates'])
+        with patch.object(self.window,'check_update') as check:
+            self.window.auto_check_update();check.assert_not_called()
+            self.window.auto_updates.setChecked(True);self.window.auto_check_update();check.assert_called_once_with(False)
+            self.window.auto_check_update();check.assert_called_once()
+        job,_=self.store.add('https://x.com/i/status/123456780',self.root/'videos')
+        self.window.pending_update={'version':'99.0.0'}
+        with patch('xsave.ui.QMessageBox.information') as info,patch('xsave.ui.QMessageBox.question') as confirm:
+            self.window.install_update();info.assert_called_once();confirm.assert_not_called()
+        self.assertIsNone(self.window.apply_plan)
+
     def test_history_platform_and_type_combine_with_search_state_and_paging(self):
         for i in range(36):
             job,_=self.store.add('https://xhslink.com/o/photo'+str(i),self.root/'photos')

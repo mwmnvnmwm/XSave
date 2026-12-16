@@ -6,16 +6,24 @@
 
 | 平台 | 当前版本 | 下载 | 源码与使用说明 |
 | --- | --- | --- | --- |
-| Android 10+ | 1.6.0 | [主流手机 ARM64 APK](https://github.com/mwmnvnmwm/XSave/releases/download/android-v1.6.0/XSave-1.6.0-arm64-v8a.apk) · [其他架构及校验文件](https://github.com/mwmnvnmwm/XSave/releases/tag/android-v1.6.0) | [android/](android/README.md) |
-| Windows 10 1809+ / 11 x64 | 1.5.1 | [免安装 ZIP](https://github.com/mwmnvnmwm/XSave/releases/download/v1.5.1/XSave-Windows-1.5.1-x64.zip) | 本页下方；桌面源码位于仓库根目录 |
+| Android 10+ | 1.7.0 | [主流手机 ARM64 APK](https://github.com/mwmnvnmwm/XSave/releases/download/android-v1.7.0/XSave-1.7.0-arm64-v8a.apk) · [其他架构及校验文件](https://github.com/mwmnvnmwm/XSave/releases/tag/android-v1.7.0) | [android/](android/README.md) |
+| Windows 10 1809+ / 11 x64 | 1.6.0 | [免安装 ZIP](https://github.com/mwmnvnmwm/XSave/releases/download/v1.6.0/XSave-Windows-1.6.0-x64.zip) | 本页下方；桌面源码位于仓库根目录 |
 
 Android 使用方式：在 X 或 YouTube 中点“分享” → XSave，或将小红书帖子的整段“复制链接”文字粘贴进应用，先解析链接，确认后下载到相册 `Movies/XSave`。已有官方版本直接覆盖安装以保留历史；不要先卸载。备用解析默认关闭，可在应用首页启用。
 
 Android 支持后台下载：开始后可切换应用或锁屏，通知栏显示进度并支持暂停、继续；首页提供通知和电池设置入口。系统中断时保留所选画质和缓存，重新打开后可继续。部分手机需要允许后台运行，详见 [后台下载说明](android/README.md#131-后台下载)。
 
+## 软件自动更新
+
+从 Windows 1.6.0 / Android 1.7.0 起，启动时每天最多检查一次本项目 GitHub 正式发行版，有新版会提示下载。可关闭自动检查，也可随时手动检查。旧版首次需要手动安装本版一次；以后不必到网页下载安装包。
+
+- Windows：设置 → 软件更新 → 下载更新 → 安装已下载的更新。先暂停或完成下载任务，程序自动关闭、替换文件并重新打开，保留历史及媒体。使用当前代理设置，校验 GitHub 提供的 SHA-256；替换失败时尝试恢复旧版。程序文件夹须可写。暂存包位于应用数据目录的 updates，旧版程序备份位于程序文件夹旁的 XSave.backup-*；确认新版正常后可在退出应用时自行删除这些备份和暂存文件。
+- Android：首页 → 软件更新。自动选择手机架构，通过系统下载服务下载，校验 SHA-256、包名、版本和原签名后打开系统安装界面。首次需允许 XSave“安装未知应用”，每次安装仍需系统确认；覆盖安装保留历史，不要先卸载。下载过程中可切换应用，返回 XSave 后继续校验安装。
+- 更新检查会连接 api.github.com；下载连接 GitHub 发行文件服务，只发送获取公开发行信息/文件所需请求，不上传帖子链接、账号或本地历史。关闭自动检查后仍可手动更新。“更新解析引擎”是安卓原有独立功能，不等同于软件更新。
+
 ## Windows 版
 
-普通使用者请从 Releases 下载 `XSave-Windows-1.5.1-x64.zip`；GitHub 自动生成的 Source code 压缩包是源码，不是可运行程序。
+普通使用者请从 Releases 下载 `XSave-Windows-1.6.0-x64.zip`；GitHub 自动生成的 Source code 压缩包是源码，不是可运行程序。
 
 ![XSave 桌面界面](docs/desktop.png)
 
