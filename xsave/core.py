@@ -178,6 +178,12 @@ def friendly_error(detail):
         return '无法写入保存位置，请选择可写文件夹'
     if '429' in text or 'too many requests' in text:
         return '接口请求过于频繁，请稍后重试'
+    if 'certificate_verify_failed' in text or 'certificate verify failed' in text:
+        return '服务器证书校验失败，请检查系统时间、代理和证书配置'
+    if 'unexpected_eof' in text or 'eof occurred in violation' in text:
+        return '图片 HTTPS 连接中断；请检查代理和网络，必要时在设置中选择直接连接后重试'
+    if '图片连接在' in text:
+        return '图片传输多次失败，请检查代理和网络，稍后重试'
     if any(x in text for x in ('timed out', 'timeout', 'connection refused', 'name resolution', 'getaddrinfo', '10061', '网络连接失败')):
         return '网络连接失败，请检查代理和网络设置'
     if any(x in text for x in ('no video', '未返回视频', 'no usable video')):
@@ -611,7 +617,10 @@ class Downloader:
                     last[0] = time.monotonic()
                     value = (index + (min(1, count/total) if total else 0))*100/len(images)
                     self.set(job_id, progress=value, message=f'正在下载图片 {index+1} / {len(images)}')
-            image = photo.download(item, folder/'images', proxy_value(settings), self.check, progress)
+            def on_retry(attempt, total):
+                self.set(job_id, progress=index*100/len(images),
+                         message=f'图片 {index+1} / {len(images)} 连接中断，正在重试（第 {attempt}/{total} 次）')
+            image = photo.download(item, folder/'images', proxy_value(settings), self.check, progress, on_retry)
             self.check()
             self.set(job_id, state='saving', message=f'正在保存图片 {index+1} / {len(images)}')
             destination = publish_file(image, output, f"{index+1:03d}.{photo.image_type(image)}", self.check)

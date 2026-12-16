@@ -7,7 +7,7 @@
 | 平台 | 当前版本 | 下载 | 源码与使用说明 |
 | --- | --- | --- | --- |
 | Android 10+ | 1.6.0 | [主流手机 ARM64 APK](https://github.com/mwmnvnmwm/XSave/releases/download/android-v1.6.0/XSave-1.6.0-arm64-v8a.apk) · [其他架构及校验文件](https://github.com/mwmnvnmwm/XSave/releases/tag/android-v1.6.0) | [android/](android/README.md) |
-| Windows 10 1809+ / 11 x64 | 1.5.0 | [免安装 ZIP](https://github.com/mwmnvnmwm/XSave/releases/download/v1.5.0/XSave-Windows-1.5.0-x64.zip) | 本页下方；桌面源码位于仓库根目录 |
+| Windows 10 1809+ / 11 x64 | 1.5.1 | [免安装 ZIP](https://github.com/mwmnvnmwm/XSave/releases/download/v1.5.1/XSave-Windows-1.5.1-x64.zip) | 本页下方；桌面源码位于仓库根目录 |
 
 Android 使用方式：在 X 或 YouTube 中点“分享” → XSave，或将小红书帖子的整段“复制链接”文字粘贴进应用，先解析链接，确认后下载到相册 `Movies/XSave`。已有官方版本直接覆盖安装以保留历史；不要先卸载。备用解析默认关闭，可在应用首页启用。
 
@@ -15,7 +15,7 @@ Android 支持后台下载：开始后可切换应用或锁屏，通知栏显示
 
 ## Windows 版
 
-普通使用者请从 Releases 下载 `XSave-Windows-1.5.0-x64.zip`；GitHub 自动生成的 Source code 压缩包是源码，不是可运行程序。
+普通使用者请从 Releases 下载 `XSave-Windows-1.5.1-x64.zip`；GitHub 自动生成的 Source code 压缩包是源码，不是可运行程序。
 
 ![XSave 桌面界面](docs/desktop.png)
 
@@ -104,8 +104,12 @@ python -m venv .venv
 
 先展开官方分享短链接，在跳到登录页之前提取原帖地址；保留访问需要的分享参数。兼容官方登录跳转中的原帖地址，不需要登录账号。限制跳转次数、网络超时和目标域名；暂停或删除后丢弃迟到的解析结果。旧版失败任务可在更新后直接重试。
 
-### X 备用解析改进（Android 1.6.0 / Windows 1.5.0）
+### X 备用解析改进（Android 1.6.0 / Windows 1.5.1）
 
 某些可正常播放的推文，在匿名接口中返回可见性提示，FxTwitter 也可能返回 404；这不证明推文已删除。新增独立的“备用解析（VxTwitter）”开关，默认关闭。安卓在首页开启，Windows 在设置中开启并保存，再重试原任务。FxTwitter 可以保持关闭，也能使用 VxTwitter。
 
 VxTwitter 通常只提供一个 MP4 地址，画质选项标注“VxTwitter 单一格式”，不会宣称列出了平台所有画质或保证绝对最高画质。仍需确认画质后才下载，不导入账号或 Cookie；不保证第三方服务对所有推文有效。
+
+### Windows 1.5.1 图片连接重试
+
+图片下载遇到 TLS EOF、连接中断、超时或不完整传输时，最多尝试 3 次，每次重新建立连接。发生 TLS EOF 时，若 Windows 自带的 curl 可用，后续尝试改用系统 HTTPS 下载组件，并保持同一代理线路。任务显示重试进度，等待期间仍可暂停/取消；已保存的图片不重复下载。保持原有代理设置及 HTTPS 证书校验，证书错误不自动重试。如果持续失败，请检查系统代理；可在设置中手动切换为“直接连接”后重试原任务。

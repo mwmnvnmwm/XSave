@@ -23,3 +23,5 @@ Qt 6.12 的 Windows 系统要求参见[官方支持平台](https://doc.qt.io/qt-
 Windows 短链接预解析使用 Requests 2.34.2（Apache-2.0，https://github.com/psf/requests）、PySocks 1.7.1（BSD，https://github.com/Anorov/PySocks）、urllib3 2.8.0（MIT，https://github.com/urllib3/urllib3）、charset-normalizer 3.5.3（MIT，https://github.com/jawah/charset_normalizer）、idna 3.22（BSD，https://github.com/kjd/idna）和 certifi 2026.11.20（MPL-2.0，https://github.com/certifi/python-certifi）。原始许可证随 licenses/ 分发。
 
 VxTwitter 为独立选择的外部公共 API，默认关闭；文档与服务源码：https://github.com/dylanpdx/BetterTwitFix/blob/main/api.md 。服务端不随应用分发。本应用解析插件按公开响应结构自行实现，不读取账号或 Cookie。
+
+Windows 图片下载在 TLS EOF 后可调用系统自带的 `System32/curl.exe`，未在发行包中另外分发 curl。保持 HTTPS 证书校验与应用所选代理；[curl 证书验证说明](https://curl.se/docs/sslcerts.html)。

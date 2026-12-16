@@ -13,6 +13,10 @@ from xsave.core import (Store, Downloader, Cancelled, parse_tweet, flatten_info,
 
 
 class CoreTests(unittest.TestCase):
+    def test_tls_eof_and_certificate_errors_explain_network_action(self):
+        self.assertIn('代理',friendly_error('[SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol'))
+        self.assertIn('证书',friendly_error('CERTIFICATE_VERIFY_FAILED: certificate verify failed'))
+
     def test_history_platform_type_status_and_search_use_same_count_and_page(self):
         with tempfile.TemporaryDirectory() as temp:
             store=Store(temp)
